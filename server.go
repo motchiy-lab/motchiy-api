@@ -9,7 +9,7 @@ func newRouter(app *application) (*gin.Engine, error) {
 	}
 
 	router.GET("/hello", app.sayHello)
-	router.POST("/yt-dlp/request/url", app.downloadFromURL)
+	router.POST("/ytdlp/request/url", app.downloadFromURL)
 	router.GET("/ytdlp/tasks/:id", app.getTaskStatus)
 	return router, nil
 }
