@@ -120,6 +120,10 @@ func runYtdlp(request *RequestWithURL) error {
 		RecodeVideo("mp4").
 		Output("downloads/%(title)s.%(ext)s")
 
+	if debugEnabled {
+		dl = dl.SkipDownload()
+	}
+
 	_, err := dl.Run(context.TODO(), request.VideoURL)
 	return err
 }

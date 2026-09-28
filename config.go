@@ -3,10 +3,14 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/netip"
 	"os"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/joho/godotenv"
 )
 
 type Config struct {
@@ -55,4 +59,21 @@ func (config Config) isRateLimitExemptIP(ip string) bool {
 		}
 	}
 	return false
+}
+
+var debugEnabled bool
+
+func loadEnv() {
+	err := godotenv.Load()
+	if err != nil {
+		log.Fatal("Error loading .env file")
+	}
+
+	// デバックモード
+	debug := os.Getenv("DEBUG")
+	debugEnabled, err = strconv.ParseBool(debug)
+	if err != nil {
+		fmt.Println("Parse error or empty, falling back to default:", err)
+		debugEnabled = false
+	}
 }
