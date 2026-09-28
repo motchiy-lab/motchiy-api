@@ -20,12 +20,6 @@ type TaskStatus struct {
 	Message string `json:"message"`
 }
 
-func (app *application) sayHello(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{
-		"message": "hello world",
-	})
-}
-
 type application struct {
 	config Config
 	db     *sql.DB

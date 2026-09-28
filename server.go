@@ -1,6 +1,10 @@
 package main
 
-import "github.com/gin-gonic/gin"
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+)
 
 func newRouter(app *application) (*gin.Engine, error) {
 	router := gin.Default()
@@ -9,7 +13,15 @@ func newRouter(app *application) (*gin.Engine, error) {
 	}
 
 	router.GET("/hello", app.sayHello)
-	router.POST("/ytdlp/request/url", app.downloadFromURL)
-	router.GET("/ytdlp/tasks/:id", app.getTaskStatus)
+
+	ytdlpGroup := router.Group("/ytdlp")
+	ytdlpGroup.POST("/request", app.downloadFromURL)
+	ytdlpGroup.GET("/tasks/:id", app.getTaskStatus)
 	return router, nil
+}
+
+func (app *application) sayHello(c *gin.Context) {
+	c.JSON(http.StatusOK, gin.H{
+		"message": "hello world",
+	})
 }
