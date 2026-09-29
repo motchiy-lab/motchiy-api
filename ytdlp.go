@@ -118,7 +118,7 @@ func runYtdlp(request *RequestWithURL) error {
 	dl := ytdlp.New().
 		FormatSort("res,ext:mp4:m4a").
 		RecodeVideo("mp4").
-		Output("downloads/%(title)S.%(ext)s")
+		Output("%(title)S.%(ext)s")
 
 	if debugEnabled {
 		dl = dl.SkipDownload()
