@@ -76,4 +76,7 @@ func loadEnv() {
 		fmt.Println("Parse error or empty, falling back to default:", err)
 		debugEnabled = false
 	}
+
+	// ダウンロードディレクトリ
+	download_dir := os.Getenv("DOWNLOAD_DIR")
 }
