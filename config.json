@@ -1,6 +1,17 @@
 {
-  "downloadIntervalSeconds": 20,
-  "rateLimitExemptIPs": [
-    "127.0.0.1"
+  "download_interval_seconds": 20,
+  "rate_limit_exempt_ips": ["127.0.0.1"],
+  "video_formats": ["mp4", "avi", "flv", "mkv", "mov", "webm"],
+  "audio_formats": [
+    "mp3",
+    "wav",
+    "ogg",
+    "f4a",
+    "aac",
+    "alac",
+    "opus",
+    "m4a",
+    "vorbis",
+    "flac"
   ]
 }

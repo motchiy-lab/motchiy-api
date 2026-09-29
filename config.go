@@ -14,8 +14,10 @@ import (
 )
 
 type Config struct {
-	DownloadIntervalSeconds int64    `json:"downloadIntervalSeconds"`
-	RateLimitExemptIPs      []string `json:"rateLimitExemptIPs"`
+	DownloadIntervalSeconds int64    `json:"download_interval_seconds"`
+	RateLimitExemptIPs      []string `json:"rate_limit_exempt_ips"`
+	VideoFormats            []string `json:"video_formats"`
+	AudioFormats            []string `json:"audio_formats"`
 }
 
 func loadConfig() (Config, error) {
@@ -55,6 +57,23 @@ func (config Config) isRateLimitExemptIP(ip string) bool {
 	address = address.Unmap()
 	for _, exemptIP := range config.RateLimitExemptIPs {
 		if address.String() == exemptIP {
+			return true
+		}
+	}
+	return false
+}
+
+func (config Config) supportsFormat(format string) bool {
+	return containsFormat(config.VideoFormats, format) || containsFormat(config.AudioFormats, format)
+}
+
+func (config Config) isAudioFormat(format string) bool {
+	return containsFormat(config.AudioFormats, format)
+}
+
+func containsFormat(formats []string, format string) bool {
+	for _, supportedFormat := range formats {
+		if strings.EqualFold(strings.TrimSpace(supportedFormat), format) {
 			return true
 		}
 	}

@@ -46,6 +46,11 @@ func (app *application) downloadFromURL(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	if !app.config.supportsFormat(request.FileFormat) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "unsupported file format: " + request.FileFormat})
+		return
+	}
+	extractAudio := app.config.isAudioFormat(request.FileFormat)
 
 	banned, intervalNotElapsed, err := reserveRequestSlot(
 		app.db,
@@ -75,13 +80,13 @@ func (app *application) downloadFromURL(c *gin.Context) {
 		Message: "Processing started",
 	})
 
-	go func(id string, request RequestWithURL) {
-		if err := runYtdlp(&request, id); err != nil {
+	go func(id string, request RequestWithURL, extractAudio bool) {
+		if err := runYtdlp(&request, id, extractAudio); err != nil {
 			tasks.Store(id, TaskStatus{Status: "failed", Message: err.Error()})
 			return
 		}
 		tasks.Store(id, TaskStatus{Status: "completed", Message: "Finished successfully"})
-	}(taskID, request)
+	}(taskID, request, extractAudio)
 
 	c.JSON(http.StatusAccepted, gin.H{
 		"task_id": taskID,
@@ -102,9 +107,11 @@ func (app *application) getTaskStatus(c *gin.Context) {
 }
 
 func normalizeDownloadRequest(request *RequestWithURL) error {
+	request.FileFormat = strings.TrimSpace(request.FileFormat)
 	if request.FileFormat == "" {
 		request.FileFormat = "mp4"
 	}
+	request.FileFormat = strings.ToLower(strings.TrimPrefix(request.FileFormat, "."))
 	if request.VideoQuality == "" {
 		request.VideoQuality = "best"
 	}
@@ -116,16 +123,25 @@ func normalizeDownloadRequest(request *RequestWithURL) error {
 	return nil
 }
 
-func runYtdlp(request *RequestWithURL, taskID string) error {
+func runYtdlp(request *RequestWithURL, taskID string, extractAudio bool) error {
 	taskDir := filepath.Join(download_dir, taskID)
 	if err := os.MkdirAll(taskDir, 0755); err != nil {
 		return err
 	}
 
 	dl := ytdlp.New().
-		FormatSort("res,ext:mp4:m4a").
-		RecodeVideo("mp4").
 		Output(filepath.Join(taskDir, "%(title)S.%(ext)s"))
+
+	if extractAudio {
+		dl = dl.
+			ExtractAudio().
+			Format("bestaudio/best").
+			AudioFormat(request.FileFormat)
+	} else {
+		dl = dl.
+			FormatSort("res,ext:mp4:m4a").
+			RecodeVideo(request.FileFormat)
+	}
 
 	_, err := dl.Run(context.TODO(), request.VideoURL)
 	return err
