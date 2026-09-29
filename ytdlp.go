@@ -1,24 +1,15 @@
 package main
 
 import (
-	"context"
+	"bytes"
 	"database/sql"
 	"log"
 	"net/http"
 	"strings"
-	"sync"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"github.com/lrstanley/go-ytdlp"
 )
-
-var tasks sync.Map
-
-type TaskStatus struct {
-	Status  string `json:"status"`
-	Message string `json:"message"`
-}
 
 type application struct {
 	config Config
@@ -67,36 +58,7 @@ func (app *application) downloadFromURL(c *gin.Context) {
 		return
 	}
 
-	taskID := uuid.New().String()
-	tasks.Store(taskID, TaskStatus{
-		Status:  "processing",
-		Message: "Processing started",
-	})
-
-	go func(id string, request RequestWithURL) {
-		if err := runYtdlp(&request); err != nil {
-			tasks.Store(id, TaskStatus{Status: "failed", Message: err.Error()})
-			return
-		}
-		tasks.Store(id, TaskStatus{Status: "completed", Message: "Finished successfully"})
-	}(taskID, request)
-
-	c.JSON(http.StatusAccepted, gin.H{
-		"task_id": taskID,
-		"status":  "started",
-		"request": request,
-	})
-}
-
-func (app *application) getTaskStatus(c *gin.Context) {
-	taskID := c.Param("id")
-	status, ok := tasks.Load(taskID)
-	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Task not found"})
-		return
-	}
-
-	c.JSON(http.StatusOK, status)
+	streamDownload(c, &request)
 }
 
 func normalizeDownloadRequest(request *RequestWithURL) error {
@@ -114,16 +76,59 @@ func normalizeDownloadRequest(request *RequestWithURL) error {
 	return nil
 }
 
-func runYtdlp(request *RequestWithURL) error {
+type flushingWriter struct {
+	writer  gin.ResponseWriter
+	written int64
+}
+
+func (w *flushingWriter) Write(data []byte) (int, error) {
+	n, err := w.writer.Write(data)
+	w.written += int64(n)
+	if n > 0 {
+		w.writer.Flush()
+	}
+	return n, err
+}
+
+func streamDownload(c *gin.Context, request *RequestWithURL) {
 	dl := ytdlp.New().
 		FormatSort("res,ext:mp4:m4a").
 		RecodeVideo("mp4").
-		Output("downloads/%(title)s.%(ext)s")
+		Output("-")
+	cmd := dl.BuildCommand(c.Request.Context(), request.VideoURL)
+	stream := &flushingWriter{writer: c.Writer}
+	var stderr bytes.Buffer
+	cmd.Stdout = stream
+	cmd.Stderr = &stderr
 
-	if debugEnabled {
-		dl = dl.SkipDownload()
+	c.Header("Content-Type", "video/mp4")
+	c.Header("Content-Disposition", `attachment; filename="download.mp4"`)
+	c.Header("Cache-Control", "no-store")
+	c.Status(http.StatusOK)
+
+	if err := cmd.Start(); err != nil {
+		writeDownloadError(c, err, stderr.String(), stream.written)
+		return
 	}
 
-	_, err := dl.Run(context.TODO(), request.VideoURL)
-	return err
+	if err := cmd.Wait(); err != nil {
+		writeDownloadError(c, err, stderr.String(), stream.written)
+		return
+	}
+	c.Writer.WriteHeaderNow()
+}
+
+func writeDownloadError(c *gin.Context, err error, stderr string, bytesWritten int64) {
+	if stderr != "" {
+		log.Printf("yt-dlp download failed: %v: %s", err, strings.TrimSpace(stderr))
+	} else {
+		log.Printf("yt-dlp download failed: %v", err)
+	}
+
+	if bytesWritten > 0 || c.Request.Context().Err() != nil {
+		return
+	}
+
+	c.Header("Content-Disposition", "")
+	c.JSON(http.StatusBadGateway, gin.H{"error": "Failed to download video"})
 }

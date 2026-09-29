@@ -16,7 +16,6 @@ func newRouter(app *application) (*gin.Engine, error) {
 
 	ytdlpGroup := router.Group("/ytdlp")
 	ytdlpGroup.POST("/request", app.downloadFromURL)
-	ytdlpGroup.GET("/tasks/:id", app.getTaskStatus)
 	return router, nil
 }
 
