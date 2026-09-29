@@ -61,7 +61,10 @@ func (config Config) isRateLimitExemptIP(ip string) bool {
 	return false
 }
 
-var debugEnabled bool
+var (
+	debugEnabled bool
+	download_dir string
+)
 
 func loadEnv() {
 	err := godotenv.Load()
@@ -78,5 +81,5 @@ func loadEnv() {
 	}
 
 	// ダウンロードディレクトリ
-	download_dir := os.Getenv("DOWNLOAD_DIR")
+	download_dir = os.Getenv("DOWNLOAD_DIR")
 }
