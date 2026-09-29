@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,6 +19,7 @@ type Config struct {
 	RateLimitExemptIPs      []string `json:"rate_limit_exempt_ips"`
 	VideoFormats            []string `json:"video_formats"`
 	AudioFormats            []string `json:"audio_formats"`
+	CORSAllowedOrigin       string   `json:"-"`
 }
 
 func loadConfig() (Config, error) {
@@ -29,6 +31,11 @@ func loadConfig() (Config, error) {
 
 	var config Config
 	if err := json.NewDecoder(file).Decode(&config); err != nil {
+		return Config{}, err
+	}
+
+	config.CORSAllowedOrigin, err = normalizeCORSOrigin(os.Getenv("CORS_ALLOWED_ORIGIN"))
+	if err != nil {
 		return Config{}, err
 	}
 
@@ -46,6 +53,23 @@ func loadConfig() (Config, error) {
 	}
 
 	return config, nil
+}
+
+func normalizeCORSOrigin(origin string) (string, error) {
+	origin = strings.TrimSpace(origin)
+	if origin == "" {
+		return "", nil
+	}
+
+	parsed, err := url.Parse(origin)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") ||
+		parsed.Host == "" || parsed.User != nil || parsed.Opaque != "" ||
+		(parsed.Path != "" && parsed.Path != "/") || parsed.RawQuery != "" ||
+		parsed.ForceQuery || parsed.Fragment != "" {
+		return "", fmt.Errorf("CORS_ALLOWED_ORIGIN must be an http or https origin without a path, query, or fragment")
+	}
+
+	return strings.ToLower(parsed.Scheme) + "://" + strings.ToLower(parsed.Host), nil
 }
 
 func (config Config) isRateLimitExemptIP(ip string) bool {
