@@ -14,6 +14,10 @@ func main() {
 }
 
 func run() error {
+	if err := loadEnv(); err != nil {
+		return err
+	}
+
 	config, err := loadConfig()
 	if err != nil {
 		return err

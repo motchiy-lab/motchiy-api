@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"log"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -74,7 +76,7 @@ func (app *application) downloadFromURL(c *gin.Context) {
 	})
 
 	go func(id string, request RequestWithURL) {
-		if err := runYtdlp(&request); err != nil {
+		if err := runYtdlp(&request, id); err != nil {
 			tasks.Store(id, TaskStatus{Status: "failed", Message: err.Error()})
 			return
 		}
@@ -114,15 +116,16 @@ func normalizeDownloadRequest(request *RequestWithURL) error {
 	return nil
 }
 
-func runYtdlp(request *RequestWithURL) error {
+func runYtdlp(request *RequestWithURL, taskID string) error {
+	taskDir := filepath.Join(download_dir, taskID)
+	if err := os.MkdirAll(taskDir, 0755); err != nil {
+		return err
+	}
+
 	dl := ytdlp.New().
 		FormatSort("res,ext:mp4:m4a").
 		RecodeVideo("mp4").
-		Output("%(title)S.%(ext)s")
-
-	if debugEnabled {
-		dl = dl.SkipDownload()
-	}
+		Output(filepath.Join(taskDir, "%(title)S.%(ext)s"))
 
 	_, err := dl.Run(context.TODO(), request.VideoURL)
 	return err

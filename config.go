@@ -2,11 +2,11 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
-	"log"
 	"net/netip"
 	"os"
-	"strconv"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -61,25 +61,22 @@ func (config Config) isRateLimitExemptIP(ip string) bool {
 	return false
 }
 
-var (
-	debugEnabled bool
-	download_dir string
-)
+var download_dir string
 
-func loadEnv() {
+func loadEnv() error {
 	err := godotenv.Load()
-	if err != nil {
-		log.Fatal("Error loading .env file")
-	}
-
-	// デバックモード
-	debug := os.Getenv("DEBUG")
-	debugEnabled, err = strconv.ParseBool(debug)
-	if err != nil {
-		fmt.Println("Parse error or empty, falling back to default:", err)
-		debugEnabled = false
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("load .env: %w", err)
 	}
 
 	// ダウンロードディレクトリ
-	download_dir = os.Getenv("DOWNLOAD_DIR")
+	download_dir = strings.TrimSpace(os.Getenv("DOWNLOAD_DIR"))
+	if strings.TrimSpace(download_dir) == "" {
+		return fmt.Errorf("DOWNLOAD_DIR must be set")
+	}
+	if filepath.VolumeName(download_dir) != "" && !filepath.IsAbs(download_dir) {
+		return fmt.Errorf("DOWNLOAD_DIR must be an absolute path when using a drive letter; use single quotes around Windows paths in .env")
+	}
+
+	return nil
 }
