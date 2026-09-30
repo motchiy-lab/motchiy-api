@@ -1,4 +1,4 @@
-module www-ytdlp-backend
+module motchiy-api
 
 go 1.27.1
 
