@@ -2,8 +2,6 @@ package main
 
 import (
 	"context"
-	"database/sql"
-	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -24,12 +22,10 @@ type TaskStatus struct {
 
 type application struct {
 	config Config
-	db     *sql.DB
 }
 
 type RequestWithURL struct {
 	VideoURL     string `json:"videoUrl" binding:"required"`
-	UserIP       string `json:"userIp" binding:"required"`
 	FileFormat   string `json:"fileFormat"`
 	VideoQuality string `json:"videoQuality"`
 	Platform     string `json:"platform"`
@@ -51,28 +47,6 @@ func (app *application) downloadFromURL(c *gin.Context) {
 		return
 	}
 	extractAudio := app.config.isAudioFormat(request.FileFormat)
-
-	banned, intervalNotElapsed, err := reserveRequestSlot(
-		app.db,
-		app.config.DownloadIntervalSeconds,
-		request.UserIP,
-		app.config.isRateLimitExemptIP(request.UserIP),
-	)
-	if err != nil {
-		log.Printf("ユーザー情報の取得に失敗しました: %v", err)
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to check user status",
-		})
-		return
-	}
-	if banned {
-		c.JSON(http.StatusForbidden, gin.H{"error": "User is banned"})
-		return
-	}
-	if intervalNotElapsed {
-		c.JSON(http.StatusTooManyRequests, gin.H{"error": "Download interval has not elapsed"})
-		return
-	}
 
 	taskID := uuid.New().String()
 	tasks.Store(taskID, TaskStatus{
@@ -119,7 +93,6 @@ func normalizeDownloadRequest(request *RequestWithURL) error {
 		request.Platform = "unknown"
 	}
 
-	request.UserIP = strings.TrimSpace(request.UserIP)
 	return nil
 }
 

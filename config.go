@@ -4,22 +4,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/joho/godotenv"
 )
 
 type Config struct {
-	DownloadIntervalSeconds int64    `json:"download_interval_seconds"`
-	RateLimitExemptIPs      []string `json:"rate_limit_exempt_ips"`
-	VideoFormats            []string `json:"video_formats"`
-	AudioFormats            []string `json:"audio_formats"`
-	CORSAllowedOrigin       string   `json:"-"`
+	VideoFormats      []string `json:"video_formats"`
+	AudioFormats      []string `json:"audio_formats"`
+	CORSAllowedOrigin string   `json:"-"`
 }
 
 func loadConfig() (Config, error) {
@@ -37,19 +33,6 @@ func loadConfig() (Config, error) {
 	config.CORSAllowedOrigin, err = normalizeCORSOrigin(os.Getenv("CORS_ALLOWED_ORIGIN"))
 	if err != nil {
 		return Config{}, err
-	}
-
-	maxIntervalSeconds := int64(^uint64(0)>>1) / int64(time.Second)
-	if config.DownloadIntervalSeconds < 0 || config.DownloadIntervalSeconds > maxIntervalSeconds {
-		return Config{}, fmt.Errorf("downloadIntervalSeconds must be between 0 and %d", maxIntervalSeconds)
-	}
-
-	for i, ip := range config.RateLimitExemptIPs {
-		address, err := netip.ParseAddr(strings.TrimSpace(ip))
-		if err != nil {
-			return Config{}, fmt.Errorf("rateLimitExemptIPs[%d] is not a valid IP address: %w", i, err)
-		}
-		config.RateLimitExemptIPs[i] = address.Unmap().String()
 	}
 
 	return config, nil
@@ -70,21 +53,6 @@ func normalizeCORSOrigin(origin string) (string, error) {
 	}
 
 	return strings.ToLower(parsed.Scheme) + "://" + strings.ToLower(parsed.Host), nil
-}
-
-func (config Config) isRateLimitExemptIP(ip string) bool {
-	address, err := netip.ParseAddr(strings.TrimSpace(ip))
-	if err != nil {
-		return false
-	}
-
-	address = address.Unmap()
-	for _, exemptIP := range config.RateLimitExemptIPs {
-		if address.String() == exemptIP {
-			return true
-		}
-	}
-	return false
 }
 
 func (config Config) supportsFormat(format string) bool {

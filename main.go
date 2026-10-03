@@ -23,15 +23,8 @@ func run() error {
 		return err
 	}
 
-	db, err := initDatabase()
-	if err != nil {
-		return err
-	}
-	defer db.Close()
-
 	router, err := newRouter(&application{
 		config: config,
-		db:     db,
 	})
 	if err != nil {
 		return err
