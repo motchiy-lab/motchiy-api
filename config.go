@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -13,9 +14,16 @@ import (
 )
 
 type Config struct {
-	VideoFormats      []string `json:"video_formats"`
-	AudioFormats      []string `json:"audio_formats"`
-	CORSAllowedOrigin string   `json:"-"`
+	VideoFormats      []string                   `json:"video_formats"`
+	AudioFormats      []string                   `json:"audio_formats"`
+	TrustedProxyCIDRs []string                   `json:"trusted_proxy_cidrs"`
+	RateLimits        map[string]RateLimitConfig `json:"rate_limits"`
+	CORSAllowedOrigin string                     `json:"-"`
+}
+
+type RateLimitConfig struct {
+	Requests      int `json:"requests"`
+	WindowSeconds int `json:"window_seconds"`
 }
 
 func loadConfig() (Config, error) {
@@ -29,6 +37,9 @@ func loadConfig() (Config, error) {
 	if err := json.NewDecoder(file).Decode(&config); err != nil {
 		return Config{}, err
 	}
+	if err := config.validate(); err != nil {
+		return Config{}, err
+	}
 
 	config.CORSAllowedOrigin, err = normalizeCORSOrigin(os.Getenv("CORS_ALLOWED_ORIGIN"))
 	if err != nil {
@@ -36,6 +47,25 @@ func loadConfig() (Config, error) {
 	}
 
 	return config, nil
+}
+
+func (config Config) validate() error {
+	for index, cidr := range config.TrustedProxyCIDRs {
+		if _, _, err := net.ParseCIDR(cidr); err != nil {
+			return fmt.Errorf("invalid trusted_proxy_cidrs[%d] %q: %w", index, cidr, err)
+		}
+	}
+
+	for path, limit := range config.RateLimits {
+		if !strings.HasPrefix(path, "/") {
+			return fmt.Errorf("rate_limits path %q must start with /", path)
+		}
+		if limit.Requests < 1 || limit.WindowSeconds < 1 {
+			return fmt.Errorf("rate_limits[%q] requests and window_seconds must be greater than 0", path)
+		}
+	}
+
+	return nil
 }
 
 func normalizeCORSOrigin(origin string) (string, error) {
