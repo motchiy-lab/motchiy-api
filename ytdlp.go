@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 
@@ -43,7 +44,8 @@ func (app *application) downloadFromURL(c *gin.Context) {
 		return
 	}
 
-	if err := normalizeDownloadRequest(&request); err != nil {
+	isPlaylist, err := normalizeDownloadRequest(&request)
+	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
@@ -59,7 +61,20 @@ func (app *application) downloadFromURL(c *gin.Context) {
 		Message: "Processing started",
 	})
 
-	go func(id string, request RequestWithURL, extractAudio bool) {
+	go func(id string, request RequestWithURL, extractAudio, isPlaylist bool) {
+		if isPlaylist {
+			tasks.Store(id, TaskStatus{
+				Status:  "processing",
+				Message: "Resolving playlist",
+			})
+			videoURL, err := resolvePlaylistVideoURL(request.VideoURL)
+			if err != nil {
+				tasks.Store(id, TaskStatus{Status: "failed", Message: err.Error()})
+				return
+			}
+			request.VideoURL = videoURL
+		}
+
 		downloadURL, err := runYtdlp(&request, id, extractAudio)
 		if err != nil {
 			tasks.Store(id, TaskStatus{Status: "failed", Message: err.Error()})
@@ -70,7 +85,7 @@ func (app *application) downloadFromURL(c *gin.Context) {
 			Message:     "Finished successfully",
 			DownloadURL: downloadURL,
 		})
-	}(taskID, request, extractAudio)
+	}(taskID, request, extractAudio, isPlaylist)
 
 	c.JSON(http.StatusAccepted, gin.H{
 		"task_id": taskID,
@@ -90,7 +105,7 @@ func (app *application) getTaskStatus(c *gin.Context) {
 	c.JSON(http.StatusOK, status)
 }
 
-func normalizeDownloadRequest(request *RequestWithURL) error {
+func normalizeDownloadRequest(request *RequestWithURL) (bool, error) {
 	request.FileFormat = strings.TrimSpace(request.FileFormat)
 	if request.FileFormat == "" {
 		request.FileFormat = "mp4"
@@ -103,7 +118,13 @@ func normalizeDownloadRequest(request *RequestWithURL) error {
 		request.Platform = "unknown"
 	}
 
-	return nil
+	normalizedURL, isPlaylist, err := normalizeYouTubeURL(request.VideoURL)
+	if err != nil {
+		return false, err
+	}
+	request.VideoURL = normalizedURL
+
+	return isPlaylist, nil
 }
 
 func runYtdlp(request *RequestWithURL, taskID string, extractAudio bool) (string, error) {
@@ -157,4 +178,72 @@ func buildDownloadURL(taskID, filename string) string {
 		Host:   downloadHost,
 		Path:   "/ytdlp/" + taskID + "/" + filename,
 	}).String()
+}
+
+var youtubeVideoIDPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{11}$`)
+
+func normalizeYouTubeURL(rawURL string) (string, bool, error) {
+	rawURL = strings.TrimSpace(rawURL)
+	if rawURL == "" {
+		return "", false, fmt.Errorf("video URL is required")
+	}
+	parsed, err := url.Parse(rawURL)
+	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+		return rawURL, false, nil
+	}
+
+	host := strings.TrimSuffix(strings.ToLower(parsed.Hostname()), ".")
+	isShortURL := host == "youtu.be"
+	isYouTubeHost := host == "youtube.com" || strings.HasSuffix(host, ".youtube.com")
+	if !isShortURL && !isYouTubeHost {
+		return rawURL, false, nil
+	}
+
+	if parsed.User != nil || parsed.Port() != "" {
+		return "", false, fmt.Errorf("invalid YouTube URL")
+	}
+
+	query := parsed.Query()
+	videoID := query.Get("v")
+	if isShortURL {
+		videoID = strings.Split(strings.Trim(parsed.Path, "/"), "/")[0]
+	} else if videoID == "" {
+		segments := strings.Split(strings.Trim(parsed.Path, "/"), "/")
+		if len(segments) == 2 && (segments[0] == "shorts" || segments[0] == "embed" || segments[0] == "live") {
+			videoID = segments[1]
+		}
+	}
+
+	if videoID != "" {
+		if !youtubeVideoIDPattern.MatchString(videoID) {
+			return "", false, fmt.Errorf("invalid YouTube video URL")
+		}
+		return "https://www.youtube.com/watch?v=" + videoID, false, nil
+	}
+
+	playlistID := query.Get("list")
+	if playlistID == "" {
+		return "", false, fmt.Errorf("YouTube URL must contain a video or playlist ID")
+	}
+	queryValues := url.Values{"list": []string{playlistID}}
+	return "https://www.youtube.com/playlist?" + queryValues.Encode(), true, nil
+}
+
+func resolvePlaylistVideoURL(playlistURL string) (string, error) {
+	result, err := ytdlp.New().
+		FlatPlaylist().
+		PlaylistItems("1").
+		Print("id").
+		Run(context.Background(), playlistURL)
+	if err != nil {
+		return "", fmt.Errorf("resolve first video in playlist: %w", err)
+	}
+
+	for _, line := range strings.Split(result.Stdout, "\n") {
+		videoID := strings.TrimSpace(line)
+		if youtubeVideoIDPattern.MatchString(videoID) {
+			return "https://www.youtube.com/watch?v=" + videoID, nil
+		}
+	}
+	return "", fmt.Errorf("playlist does not contain a resolvable video")
 }
