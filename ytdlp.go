@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,9 +18,12 @@ import (
 var tasks sync.Map
 
 type TaskStatus struct {
-	Status  string `json:"status"`
-	Message string `json:"message"`
+	Status      string `json:"status"`
+	Message     string `json:"message"`
+	DownloadURL string `json:"download_url,omitempty"`
 }
+
+const downloadHost = "dist.motchiy.com"
 
 type application struct {
 	config Config
@@ -55,11 +60,16 @@ func (app *application) downloadFromURL(c *gin.Context) {
 	})
 
 	go func(id string, request RequestWithURL, extractAudio bool) {
-		if err := runYtdlp(&request, id, extractAudio); err != nil {
+		downloadURL, err := runYtdlp(&request, id, extractAudio)
+		if err != nil {
 			tasks.Store(id, TaskStatus{Status: "failed", Message: err.Error()})
 			return
 		}
-		tasks.Store(id, TaskStatus{Status: "completed", Message: "Finished successfully"})
+		tasks.Store(id, TaskStatus{
+			Status:      "completed",
+			Message:     "Finished successfully",
+			DownloadURL: downloadURL,
+		})
 	}(taskID, request, extractAudio)
 
 	c.JSON(http.StatusAccepted, gin.H{
@@ -96,10 +106,10 @@ func normalizeDownloadRequest(request *RequestWithURL) error {
 	return nil
 }
 
-func runYtdlp(request *RequestWithURL, taskID string, extractAudio bool) error {
+func runYtdlp(request *RequestWithURL, taskID string, extractAudio bool) (string, error) {
 	taskDir := filepath.Join(download_dir, taskID)
 	if err := os.MkdirAll(taskDir, 0755); err != nil {
-		return err
+		return "", err
 	}
 
 	dl := ytdlp.New().
@@ -116,6 +126,35 @@ func runYtdlp(request *RequestWithURL, taskID string, extractAudio bool) error {
 			RecodeVideo(request.FileFormat)
 	}
 
-	_, err := dl.Run(context.TODO(), request.VideoURL)
-	return err
+	result, err := dl.Print("after_move:filepath").Run(context.TODO(), request.VideoURL)
+	if err != nil {
+		return "", err
+	}
+
+	output := strings.TrimSpace(result.Stdout)
+	if output == "" {
+		return "", fmt.Errorf("yt-dlp completed without reporting the downloaded file path")
+	}
+	outputLines := strings.Split(output, "\n")
+	filename := filepath.Base(strings.TrimSpace(outputLines[len(outputLines)-1]))
+	if filename == "." || filename == string(filepath.Separator) {
+		return "", fmt.Errorf("yt-dlp reported an invalid downloaded file path")
+	}
+	fileInfo, err := os.Stat(filepath.Join(taskDir, filename))
+	if err != nil {
+		return "", fmt.Errorf("locate downloaded file %q: %w", filename, err)
+	}
+	if !fileInfo.Mode().IsRegular() {
+		return "", fmt.Errorf("downloaded file %q is not a regular file", filename)
+	}
+
+	return buildDownloadURL(taskID, filename), nil
+}
+
+func buildDownloadURL(taskID, filename string) string {
+	return (&url.URL{
+		Scheme: "https",
+		Host:   downloadHost,
+		Path:   "/ytdlp/" + taskID + "/" + filename,
+	}).String()
 }
