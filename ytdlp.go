@@ -134,6 +134,7 @@ func runYtdlp(request *RequestWithURL, taskID string, extractAudio bool) (string
 	}
 
 	dl := ytdlp.New().
+		Encoding("utf-8").
 		Output(filepath.Join(taskDir, "%(title)S.%(ext)s"))
 
 	if extractAudio {
