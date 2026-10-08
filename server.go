@@ -150,14 +150,15 @@ func isTrustedProxy(ip net.IP, trustedProxies []*net.IPNet) bool {
 	return false
 }
 
-func corsMiddleware(allowedOrigin string) gin.HandlerFunc {
+func corsMiddleware(allowedOrigins []string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		origin := c.GetHeader("Origin")
+		allowedOrigin := containsOrigin(allowedOrigins, origin)
 		if origin != "" {
 			c.Writer.Header().Add("Vary", "Origin")
 		}
 		if c.Request.Method == http.MethodOptions {
-			if origin != "" && (allowedOrigin == "" || origin != allowedOrigin) {
+			if origin != "" && !allowedOrigin {
 				c.AbortWithStatus(http.StatusForbidden)
 				return
 			}
@@ -166,7 +167,7 @@ func corsMiddleware(allowedOrigin string) gin.HandlerFunc {
 				return
 			}
 
-			c.Header("Access-Control-Allow-Origin", allowedOrigin)
+			c.Header("Access-Control-Allow-Origin", origin)
 			c.Writer.Header().Add("Vary", "Access-Control-Request-Method")
 			c.Writer.Header().Add("Vary", "Access-Control-Request-Headers")
 			c.Header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
@@ -175,14 +176,23 @@ func corsMiddleware(allowedOrigin string) gin.HandlerFunc {
 			return
 		}
 
-		if allowedOrigin == "" || origin != allowedOrigin {
+		if !allowedOrigin {
 			c.Next()
 			return
 		}
 
-		c.Header("Access-Control-Allow-Origin", allowedOrigin)
+		c.Header("Access-Control-Allow-Origin", origin)
 		c.Next()
 	}
+}
+
+func containsOrigin(origins []string, origin string) bool {
+	for _, allowedOrigin := range origins {
+		if origin == allowedOrigin {
+			return true
+		}
+	}
+	return false
 }
 
 func (app *application) sayHello(c *gin.Context) {

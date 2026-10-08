@@ -18,7 +18,7 @@ type Config struct {
 	AudioFormats      []string                   `json:"audio_formats"`
 	TrustedProxyCIDRs []string                   `json:"trusted_proxy_cidrs"`
 	RateLimits        map[string]RateLimitConfig `json:"rate_limits"`
-	CORSAllowedOrigin string                     `json:"-"`
+	CORSAllowedOrigin []string                   `json:"-"`
 }
 
 type RateLimitConfig struct {
@@ -41,7 +41,7 @@ func loadConfig() (Config, error) {
 		return Config{}, err
 	}
 
-	config.CORSAllowedOrigin, err = normalizeCORSOrigin(os.Getenv("CORS_ALLOWED_ORIGIN"))
+	config.CORSAllowedOrigin, err = normalizeCORSOrigins(os.Getenv("CORS_ALLOWED_ORIGIN"))
 	if err != nil {
 		return Config{}, err
 	}
@@ -68,21 +68,31 @@ func (config Config) validate() error {
 	return nil
 }
 
-func normalizeCORSOrigin(origin string) (string, error) {
-	origin = strings.TrimSpace(origin)
-	if origin == "" {
-		return "", nil
+func normalizeCORSOrigins(origins string) ([]string, error) {
+	origins = strings.TrimSpace(origins)
+	if origins == "" {
+		return nil, nil
 	}
 
-	parsed, err := url.Parse(origin)
-	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") ||
-		parsed.Host == "" || parsed.User != nil || parsed.Opaque != "" ||
-		(parsed.Path != "" && parsed.Path != "/") || parsed.RawQuery != "" ||
-		parsed.ForceQuery || parsed.Fragment != "" {
-		return "", fmt.Errorf("CORS_ALLOWED_ORIGIN must be an http or https origin without a path, query, or fragment")
+	allowedOrigins := make([]string, 0)
+	for _, origin := range strings.Split(origins, ",") {
+		origin = strings.TrimSpace(origin)
+		if origin == "" {
+			return nil, fmt.Errorf("CORS_ALLOWED_ORIGIN must contain comma-separated http or https origins without paths, queries, or fragments")
+		}
+
+		parsed, err := url.Parse(origin)
+		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") ||
+			parsed.Host == "" || parsed.User != nil || parsed.Opaque != "" ||
+			(parsed.Path != "" && parsed.Path != "/") || parsed.RawQuery != "" ||
+			parsed.ForceQuery || parsed.Fragment != "" {
+			return nil, fmt.Errorf("CORS_ALLOWED_ORIGIN must contain comma-separated http or https origins without paths, queries, or fragments")
+		}
+
+		allowedOrigins = append(allowedOrigins, strings.ToLower(parsed.Scheme)+"://"+strings.ToLower(parsed.Host))
 	}
 
-	return strings.ToLower(parsed.Scheme) + "://" + strings.ToLower(parsed.Host), nil
+	return allowedOrigins, nil
 }
 
 func (config Config) supportsFormat(format string) bool {
