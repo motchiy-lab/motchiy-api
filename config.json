@@ -37,6 +37,7 @@
       "window_seconds": 60
     }
   },
+  "task_cleanup_after_seconds": 720,
   "video_formats": ["mp4", "avi", "flv", "mkv", "mov", "webm"],
   "audio_formats": [
     "mp3",

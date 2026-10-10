@@ -14,11 +14,12 @@ import (
 )
 
 type Config struct {
-	VideoFormats      []string                   `json:"video_formats"`
-	AudioFormats      []string                   `json:"audio_formats"`
-	TrustedProxyCIDRs []string                   `json:"trusted_proxy_cidrs"`
-	RateLimits        map[string]RateLimitConfig `json:"rate_limits"`
-	CORSAllowedOrigin []string                   `json:"-"`
+	VideoFormats            []string                   `json:"video_formats"`
+	AudioFormats            []string                   `json:"audio_formats"`
+	TrustedProxyCIDRs       []string                   `json:"trusted_proxy_cidrs"`
+	RateLimits              map[string]RateLimitConfig `json:"rate_limits"`
+	TaskCleanupAfterSeconds int                        `json:"task_cleanup_after_seconds"`
+	CORSAllowedOrigin       []string                   `json:"-"`
 }
 
 type RateLimitConfig struct {
@@ -50,6 +51,10 @@ func loadConfig() (Config, error) {
 }
 
 func (config Config) validate() error {
+	if config.TaskCleanupAfterSeconds < 1 {
+		return fmt.Errorf("task_cleanup_after_seconds must be greater than 0")
+	}
+
 	for index, cidr := range config.TrustedProxyCIDRs {
 		if _, _, err := net.ParseCIDR(cidr); err != nil {
 			return fmt.Errorf("invalid trusted_proxy_cidrs[%d] %q: %w", index, cidr, err)

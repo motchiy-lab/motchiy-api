@@ -3,7 +3,12 @@ package main
 import (
 	"context"
 	"log"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/lrstanley/go-ytdlp"
 )
 
@@ -14,6 +19,23 @@ func main() {
 }
 
 func run() error {
+	logFile, err := setupLogger()
+	if err != nil {
+		return err
+	}
+	defer logFile.Close()
+
+	log.SetOutput(logFile)
+	log.SetFlags(log.Ldate | log.Ltime | log.Lshortfile)
+	gin.DefaultWriter = logFile
+	gin.DefaultErrorWriter = logFile
+
+	downloadAudit, err := setupDownloadAuditLogger()
+	if err != nil {
+		return err
+	}
+	defer downloadAudit.Close()
+
 	if err := loadEnv(); err != nil {
 		return err
 	}
@@ -24,7 +46,8 @@ func run() error {
 	}
 
 	router, err := newRouter(&application{
-		config: config,
+		config:        config,
+		downloadAudit: downloadAudit,
 	})
 	if err != nil {
 		return err
@@ -33,5 +56,77 @@ func run() error {
 	// yt-dlpで必要なバイナリをインストール・アップデート
 	ytdlp.MustInstall(context.TODO(), nil)
 
+	log.Println("サーバーを起動します: localhost:8080")
 	return router.Run("localhost:8080")
+}
+
+func setupLogger() (*dailyLogWriter, error) {
+	return newDailyLogWriter("logs", time.Now)
+}
+
+func setupDownloadAuditLogger() (*downloadAuditLogger, error) {
+	return newDownloadAuditLogger(filepath.Join("logs", "ytdlp.log"))
+}
+
+type dailyLogWriter struct {
+	mu   sync.Mutex
+	dir  string
+	now  func() time.Time
+	date string
+	file *os.File
+}
+
+func newDailyLogWriter(dir string, now func() time.Time) (*dailyLogWriter, error) {
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return nil, err
+	}
+
+	writer := &dailyLogWriter{dir: dir, now: now}
+	if err := writer.rotate(now()); err != nil {
+		return nil, err
+	}
+	return writer, nil
+}
+
+func (writer *dailyLogWriter) Write(data []byte) (int, error) {
+	writer.mu.Lock()
+	defer writer.mu.Unlock()
+
+	if err := writer.rotate(writer.now()); err != nil {
+		return 0, err
+	}
+	return writer.file.Write(data)
+}
+
+func (writer *dailyLogWriter) rotate(now time.Time) error {
+	date := now.Format("2006-01-02")
+	if date == writer.date {
+		return nil
+	}
+
+	file, err := os.OpenFile(filepath.Join(writer.dir, date+".log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+	if err != nil {
+		return err
+	}
+	if writer.file != nil {
+		if err := writer.file.Close(); err != nil {
+			file.Close()
+			return err
+		}
+	}
+	writer.file = file
+	writer.date = date
+	return nil
+}
+
+func (writer *dailyLogWriter) Close() error {
+	writer.mu.Lock()
+	defer writer.mu.Unlock()
+
+	if writer.file == nil {
+		return nil
+	}
+	err := writer.file.Close()
+	writer.file = nil
+	return err
 }

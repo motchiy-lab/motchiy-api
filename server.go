@@ -27,6 +27,7 @@ func newRouter(app *application) (*gin.Engine, error) {
 		_, network, _ := net.ParseCIDR(cidr)
 		proxyNetworks = append(proxyNetworks, network)
 	}
+	app.trustedProxyNetworks = proxyNetworks
 	limiter := newPathRateLimiter()
 	router.Use(rateLimitMiddleware(app.config.RateLimits, proxyNetworks, limiter))
 
