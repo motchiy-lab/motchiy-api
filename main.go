@@ -17,7 +17,8 @@ import (
 
 func main() {
 	if err := run(); err != nil {
-		log.Fatalf("サーバーの起動に失敗しました: %v", err)
+		fmt.Fprintf(os.Stderr, "サーバーの起動に失敗しました: %v\n", err)
+		os.Exit(1)
 	}
 }
 
@@ -41,6 +42,14 @@ func run() error {
 
 	if err := loadEnv(); err != nil {
 		return err
+	}
+	if mode := strings.TrimSpace(os.Getenv("GIN_MODE")); mode != "" {
+		switch mode {
+		case gin.DebugMode, gin.ReleaseMode, gin.TestMode:
+			gin.SetMode(mode)
+		default:
+			return fmt.Errorf("GIN_MODE must be one of %q, %q, or %q", gin.DebugMode, gin.ReleaseMode, gin.TestMode)
+		}
 	}
 
 	config, err := loadConfig()
