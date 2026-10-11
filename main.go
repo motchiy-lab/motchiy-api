@@ -2,14 +2,17 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/lrstanley/go-ytdlp"
+	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 func main() {
@@ -45,9 +48,39 @@ func run() error {
 		return err
 	}
 
+	mongoURI := strings.TrimSpace(os.Getenv("MONGODB_URI"))
+	mongoDatabaseName := strings.TrimSpace(os.Getenv("MONGODB_DATABASE"))
+	if mongoURI == "" && mongoDatabaseName != "" {
+		return fmt.Errorf("MONGODB_URI must be set when MONGODB_DATABASE is set")
+	}
+
+	var mongoClient *mongo.Client
+	if mongoURI != "" {
+		if mongoDatabaseName == "" {
+			return fmt.Errorf("MONGODB_DATABASE must be set when MONGODB_URI is set")
+		}
+		mongoClient, err = connectMongoDB(mongoURI)
+		if err != nil {
+			return err
+		}
+		defer func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			if err := mongoClient.Disconnect(ctx); err != nil {
+				log.Printf("MongoDBの切断に失敗しました: %v", err)
+			}
+		}()
+	}
+
+	var mongoDB *mongo.Database
+	if mongoClient != nil {
+		mongoDB = mongoClient.Database(mongoDatabaseName)
+	}
+
 	router, err := newRouter(&application{
 		config:        config,
 		downloadAudit: downloadAudit,
+		mongoDB:       mongoDB,
 	})
 	if err != nil {
 		return err
