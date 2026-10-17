@@ -162,7 +162,8 @@ func runYtdlp(request *RequestWithURL, taskID string, extractAudio bool) (string
 	dl := ytdlp.New().
 		Encoding("utf-8").
 		Output(filepath.Join(taskDir, "%(title)S.%(ext)s")).
-		LogFunc(ytdlpLogFunc(taskID))
+		LogFunc(ytdlpLogFunc(taskID)).
+		Cookies("cookies.txt")
 
 	if extractAudio {
 		dl = dl.
