@@ -161,6 +161,8 @@ func runYtdlp(request *RequestWithURL, taskID string, extractAudio bool) (string
 
 	dl := newYtdlpCommand(taskID).
 		Encoding("utf-8").
+		JsRuntimes("node").
+		RemoteComponents("ejs:github").
 		Output(filepath.Join(taskDir, "%(title)S.%(ext)s")).
 		Cookies("cookies.txt")
 
@@ -261,6 +263,8 @@ func resolvePlaylistVideoURL(playlistURL string, taskID string) (string, error) 
 	result, err := newYtdlpCommand(taskID).
 		FlatPlaylist().
 		PlaylistItems("1").
+		JsRuntimes("node").
+		RemoteComponents("ejs:github").
 		Print("id").
 		Run(context.Background(), playlistURL)
 	if err != nil {
