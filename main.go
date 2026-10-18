@@ -97,6 +97,9 @@ func run() error {
 
 	// yt-dlpで必要なバイナリをインストール・アップデート
 	ytdlp.MustInstall(context.TODO(), nil)
+	if _, err := ytdlp.InstallBun(context.TODO(), nil); err != nil {
+		return fmt.Errorf("install JavaScript runtime for yt-dlp: %w", err)
+	}
 
 	log.Println("サーバーを起動します: localhost:8080")
 	return router.Run("localhost:8080")

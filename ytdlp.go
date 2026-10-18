@@ -159,10 +159,9 @@ func runYtdlp(request *RequestWithURL, taskID string, extractAudio bool) (string
 		return "", "", err
 	}
 
-	dl := ytdlp.New().
+	dl := newYtdlpCommand(taskID).
 		Encoding("utf-8").
 		Output(filepath.Join(taskDir, "%(title)S.%(ext)s")).
-		LogFunc(ytdlpLogFunc(taskID)).
 		Cookies("cookies.txt")
 
 	if extractAudio {
@@ -259,11 +258,10 @@ func normalizeYouTubeURL(rawURL string) (string, bool, error) {
 }
 
 func resolvePlaylistVideoURL(playlistURL string, taskID string) (string, error) {
-	result, err := ytdlp.New().
+	result, err := newYtdlpCommand(taskID).
 		FlatPlaylist().
 		PlaylistItems("1").
 		Print("id").
-		LogFunc(ytdlpLogFunc(taskID)).
 		Run(context.Background(), playlistURL)
 	if err != nil {
 		return "", fmt.Errorf("resolve first video in playlist: %w", err)
@@ -276,6 +274,14 @@ func resolvePlaylistVideoURL(playlistURL string, taskID string) (string, error) 
 		}
 	}
 	return "", fmt.Errorf("playlist does not contain a resolvable video")
+}
+
+func newYtdlpCommand(taskID string) *ytdlp.Command {
+	return ytdlp.New().
+		NoJsRuntimes().
+		JsRuntimes("bun").
+		RemoteComponents("ejs:github").
+		LogFunc(ytdlpLogFunc(taskID))
 }
 
 func ytdlpLogFunc(taskID string) ytdlp.LogCallbackFunc {
