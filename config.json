@@ -52,7 +52,5 @@
     "vorbis",
     "flac"
   ],
-  "image_formats": [
-    "png"
-  ]
+  "image_formats": ["jpeg", "png", "webp", "bmp", "avif", "gif"]
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"fmt"
 	"log"
@@ -60,10 +61,6 @@ func (app *application) downloadFromURL(c *gin.Context) {
 	}
 
 	extractThumbnail := app.config.isImageFormat(request.FileFormat)
-	if extractThumbnail {
-
-	}
-
 	extractAudio := app.config.isAudioFormat(request.FileFormat)
 	cleanupAfter := time.Duration(app.config.TaskCleanupAfterSeconds) * time.Second
 	clientIP := requestClientIP(c, app.trustedProxyNetworks)
@@ -74,7 +71,7 @@ func (app *application) downloadFromURL(c *gin.Context) {
 		Message: "Processing started",
 	})
 
-	go func(id string, request RequestWithURL, extractAudio, isPlaylist bool) {
+	go func(id string, request RequestWithURL, extractAudio, extractThumbnail, isPlaylist bool) {
 		if isPlaylist {
 			tasks.Store(id, TaskStatus{
 				Status:  "processing",
@@ -88,7 +85,13 @@ func (app *application) downloadFromURL(c *gin.Context) {
 			request.VideoURL = videoURL
 		}
 
-		downloadURL, title, err := runYtdlp(&request, id, extractAudio)
+		var downloadURL, title string
+		var err error
+		if extractThumbnail {
+			downloadURL, title, err = downloadThumbnail(&request, id)
+		} else {
+			downloadURL, title, err = runYtdlp(&request, id, extractAudio)
+		}
 		if err != nil {
 			finishTask(id, TaskStatus{Status: "failed", Message: err.Error()}, cleanupAfter)
 			return
@@ -103,7 +106,7 @@ func (app *application) downloadFromURL(c *gin.Context) {
 			Message:     "Finished successfully",
 			DownloadURL: downloadURL,
 		}, cleanupAfter)
-	}(taskID, request, extractAudio, isPlaylist)
+	}(taskID, request, extractAudio, extractThumbnail, isPlaylist)
 
 	c.JSON(http.StatusAccepted, gin.H{
 		"task_id": taskID,
@@ -165,8 +168,6 @@ func runYtdlp(request *RequestWithURL, taskID string, extractAudio bool) (string
 
 	dl := newYtdlpCommand(taskID).
 		Encoding("utf-8").
-		JsRuntimes("node").
-		RemoteComponents("ejs:github").
 		Output(filepath.Join(taskDir, "%(title)S.%(ext)s")).
 		Cookies("cookies.txt")
 
@@ -204,6 +205,47 @@ func runYtdlp(request *RequestWithURL, taskID string, extractAudio bool) (string
 	}
 
 	return buildDownloadURL(taskID, filename), strings.TrimSuffix(filename, filepath.Ext(filename)), nil
+}
+
+func downloadThumbnail(request *RequestWithURL, taskID string) (string, string, error) {
+	taskDir := filepath.Join(download_dir, taskID)
+	if err := os.MkdirAll(taskDir, 0755); err != nil {
+		return "", "", err
+	}
+
+	_, err := newYtdlpCommand(taskID).
+		Encoding("utf-8").
+		Output(filepath.Join(taskDir, "%(title)S.%(ext)s")).
+		Cookies("cookies.txt").
+		SkipDownload().
+		WriteThumbnail().
+		ConvertThumbnails(request.FileFormat).
+		Run(context.TODO(), request.VideoURL)
+	if err != nil {
+		return "", "", err
+	}
+
+	entries, err := os.ReadDir(taskDir)
+	if err != nil {
+		return "", "", fmt.Errorf("list downloaded thumbnail files: %w", err)
+	}
+
+	var filename string
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.EqualFold(filepath.Ext(entry.Name()), "."+request.FileFormat) {
+			continue
+		}
+		if filename != "" {
+			return "", "", fmt.Errorf("multiple downloaded thumbnails found in task directory")
+		}
+		filename = entry.Name()
+	}
+	if filename == "" {
+		return "", "", fmt.Errorf("locate downloaded thumbnail in format %q", request.FileFormat)
+	}
+
+	title := strings.TrimSuffix(filename, filepath.Ext(filename))
+	return buildDownloadURL(taskID, filename), title, nil
 }
 
 func buildDownloadURL(taskID, filename string) string {
@@ -275,12 +317,16 @@ func resolvePlaylistVideoURL(playlistURL string, taskID string) (string, error) 
 		return "", fmt.Errorf("resolve first video in playlist: %w", err)
 	}
 
-	for _, line := range strings.Split(result.Stdout, "\n") {
-		videoID := strings.TrimSpace(line)
-		if youtubeVideoIDPattern.MatchString(videoID) {
-			return "https://www.youtube.com/watch?v=" + videoID, nil
+	scanner := bufio.NewScanner(strings.NewReader(result.Stdout))
+	for scanner.Scan() {
+		if id := strings.TrimSpace(scanner.Text()); youtubeVideoIDPattern.MatchString(id) {
+			return "https://www.youtube.com/watch?v=" + id, nil
 		}
 	}
+	if err := scanner.Err(); err != nil {
+		return "", fmt.Errorf("failed to read output: %w", err)
+	}
+
 	return "", fmt.Errorf("playlist does not contain a resolvable video")
 }
 
