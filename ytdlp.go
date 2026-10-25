@@ -58,6 +58,12 @@ func (app *application) downloadFromURL(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "unsupported file format: " + request.FileFormat})
 		return
 	}
+
+	extractThumbnail := app.config.isImageFormat(request.FileFormat)
+	if extractThumbnail {
+
+	}
+
 	extractAudio := app.config.isAudioFormat(request.FileFormat)
 	cleanupAfter := time.Duration(app.config.TaskCleanupAfterSeconds) * time.Second
 	clientIP := requestClientIP(c, app.trustedProxyNetworks)

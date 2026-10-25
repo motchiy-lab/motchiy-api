@@ -17,6 +17,7 @@ type Config struct {
 	BindPort                string                     `json:"bind_port"`
 	VideoFormats            []string                   `json:"video_formats"`
 	AudioFormats            []string                   `json:"audio_formats"`
+	ImageFormats            []string                   `json:"image_formats"`
 	TrustedProxyCIDRs       []string                   `json:"trusted_proxy_cidrs"`
 	RateLimits              map[string]RateLimitConfig `json:"rate_limits"`
 	TaskCleanupAfterSeconds int                        `json:"task_cleanup_after_seconds"`
@@ -102,11 +103,15 @@ func normalizeCORSOrigins(origins string) ([]string, error) {
 }
 
 func (config Config) supportsFormat(format string) bool {
-	return containsFormat(config.VideoFormats, format) || containsFormat(config.AudioFormats, format)
+	return containsFormat(config.VideoFormats, format) || containsFormat(config.AudioFormats, format) || containsFormat(config.ImageFormats, format)
 }
 
 func (config Config) isAudioFormat(format string) bool {
 	return containsFormat(config.AudioFormats, format)
+}
+
+func (config Config) isImageFormat(format string) bool {
+	return containsFormat(config.ImageFormats, format)
 }
 
 func containsFormat(formats []string, format string) bool {

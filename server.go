@@ -5,6 +5,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -188,10 +189,8 @@ func corsMiddleware(allowedOrigins []string) gin.HandlerFunc {
 }
 
 func containsOrigin(origins []string, origin string) bool {
-	for _, allowedOrigin := range origins {
-		if origin == allowedOrigin {
-			return true
-		}
+	if slices.Contains(origins, origin) {
+		return true
 	}
 	return false
 }
