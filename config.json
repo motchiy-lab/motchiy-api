@@ -1,4 +1,5 @@
 {
+  "bind_port": "localhost:11000",
   "trusted_proxy_cidrs": [
     "173.245.48.0/20",
     "103.21.244.0/22",

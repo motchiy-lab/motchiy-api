@@ -14,6 +14,7 @@ import (
 )
 
 type Config struct {
+	BindPort                string                     `json:"bind_port"`
 	VideoFormats            []string                   `json:"video_formats"`
 	AudioFormats            []string                   `json:"audio_formats"`
 	TrustedProxyCIDRs       []string                   `json:"trusted_proxy_cidrs"`

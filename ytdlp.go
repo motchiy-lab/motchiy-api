@@ -17,7 +17,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/lrstanley/go-ytdlp"
-	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 var tasks sync.Map
@@ -34,7 +33,6 @@ type application struct {
 	config               Config
 	trustedProxyNetworks []*net.IPNet
 	downloadAudit        *downloadAuditLogger
-	mongoDB              *mongo.Database
 }
 
 type RequestWithURL struct {
