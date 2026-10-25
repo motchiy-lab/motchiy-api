@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -219,7 +220,6 @@ func downloadThumbnail(request *RequestWithURL, taskID string) (string, string, 
 		Cookies("cookies.txt").
 		SkipDownload().
 		WriteThumbnail().
-		ConvertThumbnails(request.FileFormat).
 		Run(context.TODO(), request.VideoURL)
 	if err != nil {
 		return "", "", err
@@ -230,21 +230,46 @@ func downloadThumbnail(request *RequestWithURL, taskID string) (string, string, 
 		return "", "", fmt.Errorf("list downloaded thumbnail files: %w", err)
 	}
 
-	var filename string
+	var sourceFilename string
 	for _, entry := range entries {
-		if entry.IsDir() || !strings.EqualFold(filepath.Ext(entry.Name()), "."+request.FileFormat) {
+		if entry.IsDir() {
 			continue
 		}
-		if filename != "" {
+		if sourceFilename != "" {
 			return "", "", fmt.Errorf("multiple downloaded thumbnails found in task directory")
 		}
-		filename = entry.Name()
+		sourceFilename = entry.Name()
 	}
-	if filename == "" {
-		return "", "", fmt.Errorf("locate downloaded thumbnail in format %q", request.FileFormat)
+	if sourceFilename == "" {
+		return "", "", fmt.Errorf("locate downloaded thumbnail")
 	}
 
-	title := strings.TrimSuffix(filename, filepath.Ext(filename))
+	title := strings.TrimSuffix(sourceFilename, filepath.Ext(sourceFilename))
+	sourcePath := filepath.Join(taskDir, sourceFilename)
+	sourceInfo, err := os.Stat(sourcePath)
+	if err != nil {
+		return "", "", fmt.Errorf("stat downloaded thumbnail %q: %w", sourceFilename, err)
+	}
+	if !sourceInfo.Mode().IsRegular() {
+		return "", "", fmt.Errorf("downloaded thumbnail %q is not a regular file", sourceFilename)
+	}
+
+	filename := title + "." + request.FileFormat
+	if !strings.EqualFold(filepath.Ext(sourceFilename), "."+request.FileFormat) {
+		outputPath := filepath.Join(taskDir, filename)
+		output, err := exec.CommandContext(
+			context.TODO(),
+			"ffmpeg",
+			"-y",
+			"-i", sourcePath,
+			"-frames:v", "1",
+			outputPath,
+		).CombinedOutput()
+		if err != nil {
+			return "", "", fmt.Errorf("convert thumbnail to %q: %w: %s", request.FileFormat, err, strings.TrimSpace(string(output)))
+		}
+	}
+
 	return buildDownloadURL(taskID, filename), title, nil
 }
 
