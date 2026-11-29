@@ -1,0 +1,47 @@
+name: Test and deploy
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  test-build-deploy:
+    runs-on: [self-hosted, gin]
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Check Go formatting
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            printf 'Go files need formatting:\n%s\n' "$unformatted"
+            exit 1
+          fi
+
+      - name: Run static analysis
+        run: go vet ./...
+
+      - name: Run tests
+        run: go test ./...
+
+      - name: Build
+        run: go build -trimpath -o motchiy-api .
+
+      - name: Install and restart service
+        run: |
+          set -eu
+          install -m 0755 motchiy-api /opt/motchiy-api/motchiy-api.new
+          mv -f /opt/motchiy-api/motchiy-api.new /opt/motchiy-api/motchiy-api
+          sudo -n systemctl restart motchiy-api
+          systemctl is-active --quiet motchiy-api
