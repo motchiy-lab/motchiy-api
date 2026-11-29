@@ -33,6 +33,7 @@ func newRouter(app *application) (*gin.Engine, error) {
 	router.Use(rateLimitMiddleware(app.config.RateLimits, proxyNetworks, limiter))
 
 	router.GET("/hello", app.sayHello)
+	router.GET("/health", app.health)
 
 	ytdlpGroup := router.Group("/ytdlp")
 	ytdlpGroup.Use(corsMiddleware(app.config.CORSAllowedOrigin))
@@ -198,5 +199,11 @@ func containsOrigin(origins []string, origin string) bool {
 func (app *application) sayHello(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"message": "hello world",
+	})
+}
+
+func (app *application) health(c *gin.Context) {
+	c.JSON(http.StatusOK, gin.H{
+		"status": "ok",
 	})
 }
