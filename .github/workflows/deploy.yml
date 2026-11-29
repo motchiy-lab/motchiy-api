@@ -88,26 +88,51 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Verify repository origin
+      - name: Locate deployed repository
+        id: repository
         shell: bash
         run: |
           set -euo pipefail
 
-          if ! git remote get-url origin | grep -Fq "$GITHUB_REPOSITORY"; then
-            echo "The checked-out repository origin does not match $GITHUB_REPOSITORY."
+          service_dir="$(systemctl show --property=WorkingDirectory --value "$SERVICE_NAME")"
+          if [[ -z "$service_dir" || ! -d "$service_dir" ]]; then
+            echo "$SERVICE_NAME must have a valid WorkingDirectory inside the deployed repository."
+            exit 1
+          fi
+          if [[ ! -d "$DEPLOY_DIR" ]]; then
+            echo "Deployment directory does not exist: $DEPLOY_DIR"
+            exit 1
+          fi
+
+          repo_dir="$(git -C "$service_dir" rev-parse --show-toplevel)"
+          echo "repo_dir=$repo_dir" >> "$GITHUB_OUTPUT"
+
+      - name: Verify deployed repository origin
+        env:
+          REPO_DIR: ${{ steps.repository.outputs.repo_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if ! git -C "$REPO_DIR" remote get-url origin | grep -Fq "$GITHUB_REPOSITORY"; then
+            echo "The deployed repository's origin does not match $GITHUB_REPOSITORY."
             exit 1
           fi
 
       - name: Fetch deployment branch
-        run: git fetch --no-tags origin "$DEPLOY_BRANCH"
+        env:
+          REPO_DIR: ${{ steps.repository.outputs.repo_dir }}
+        run: git -C "$REPO_DIR" fetch --no-tags origin "$DEPLOY_BRANCH"
 
       - name: Check for stale deployment
         id: deployment
+        env:
+          REPO_DIR: ${{ steps.repository.outputs.repo_dir }}
         shell: bash
         run: |
           set -euo pipefail
 
-          fetched_sha="$(git rev-parse FETCH_HEAD)"
+          fetched_sha="$(git -C "$REPO_DIR" rev-parse FETCH_HEAD)"
           if [[ "$fetched_sha" != "$DEPLOY_SHA" ]]; then
             echo "Skipping stale deployment for $DEPLOY_SHA; origin/$DEPLOY_BRANCH is now $fetched_sha."
             echo "current=false" >> "$GITHUB_OUTPUT"
@@ -115,46 +140,51 @@ jobs:
           fi
 
           echo "current=true" >> "$GITHUB_OUTPUT"
+
+      - name: Update deployed repository
+        if: steps.deployment.outputs.current == 'true'
+        env:
+          REPO_DIR: ${{ steps.repository.outputs.repo_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ -n "$(git -C "$REPO_DIR" status --porcelain)" ]]; then
+            echo "The deployed repository has local changes; refusing to pull."
+            exit 1
+          fi
+
+          git -C "$REPO_DIR" pull --ff-only origin "$DEPLOY_BRANCH"
+          deployed_sha="$(git -C "$REPO_DIR" rev-parse HEAD)"
+          if [[ "$deployed_sha" != "$DEPLOY_SHA" ]]; then
+            echo "Expected $DEPLOY_SHA after pull, but found $deployed_sha."
+            exit 1
+          fi
 
       - name: Build deployment binary
         if: steps.deployment.outputs.current == 'true'
-        run: go build -trimpath -o motchiy-api .
-
-      - name: Recheck deployment branch
-        if: steps.deployment.outputs.current == 'true'
-        id: final-deployment
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          git fetch --no-tags origin "$DEPLOY_BRANCH"
-          fetched_sha="$(git rev-parse FETCH_HEAD)"
-          if [[ "$fetched_sha" != "$DEPLOY_SHA" ]]; then
-            echo "Skipping stale deployment for $DEPLOY_SHA; origin/$DEPLOY_BRANCH is now $fetched_sha."
-            echo "current=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          echo "current=true" >> "$GITHUB_OUTPUT"
+        working-directory: ${{ steps.repository.outputs.repo_dir }}
+        run: go build -trimpath -o "$RUNNER_TEMP/motchiy-api" .
 
       - name: Install deployment binary
-        if: steps.final-deployment.outputs.current == 'true'
+        if: steps.deployment.outputs.current == 'true'
         shell: bash
         run: |
           set -euo pipefail
+          trap 'rm -f "$DEPLOY_DIR/motchiy-api.new"' EXIT
 
           if [[ ! -d "$DEPLOY_DIR" ]]; then
             echo "Deployment directory does not exist: $DEPLOY_DIR"
             exit 1
           fi
 
-          install -m 0755 motchiy-api "$DEPLOY_DIR/motchiy-api.new"
+          install -m 0755 "$RUNNER_TEMP/motchiy-api" "$DEPLOY_DIR/motchiy-api.new"
           mv -f "$DEPLOY_DIR/motchiy-api.new" "$DEPLOY_DIR/motchiy-api"
 
       - name: Restart service
-        if: steps.final-deployment.outputs.current == 'true'
+        if: steps.deployment.outputs.current == 'true'
         run: sudo -n /usr/bin/systemctl restart "$SERVICE_NAME"
 
       - name: Verify service is active
-        if: steps.final-deployment.outputs.current == 'true'
+        if: steps.deployment.outputs.current == 'true'
         run: systemctl is-active --quiet "$SERVICE_NAME"
