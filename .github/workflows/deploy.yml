@@ -2,17 +2,29 @@ name: Test and deploy
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
+    paths:
+      - "**.go"
+      - "go.mod"
+      - "go.sum"
+      - ".github/workflows/**"
+  pull_request:
+    branches: [main]
+    paths:
+      - "**.go"
+      - "go.mod"
+      - "go.sum"
+      - ".github/workflows/**"
 
 permissions:
   contents: read
 
 jobs:
-  test-build-deploy:
-    runs-on: [self-hosted, gin]
+  test:
+    runs-on: ubuntu-latest
+
     steps:
-      - name: Check out source
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up Go
@@ -35,13 +47,114 @@ jobs:
       - name: Run tests
         run: go test ./...
 
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
       - name: Build
         run: go build -trimpath -o motchiy-api .
 
-      - name: Install and restart service
+  deploy:
+    needs: [test, build]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, gin]
+    concurrency:
+      group: deploy-main
+      cancel-in-progress: false
+
+    env:
+      DEPLOY_BRANCH: ${{ github.ref_name }}
+      DEPLOY_SHA: ${{ github.sha }}
+      DEPLOY_DIR: /opt/motchiy-api
+      SERVICE_NAME: motchiy-api
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Verify repository origin
+        shell: bash
         run: |
-          set -eu
-          install -m 0755 motchiy-api /opt/motchiy-api/motchiy-api.new
-          mv -f /opt/motchiy-api/motchiy-api.new /opt/motchiy-api/motchiy-api
-          sudo -n systemctl restart motchiy-api
-          systemctl is-active --quiet motchiy-api
+          set -euo pipefail
+
+          if ! git remote get-url origin | grep -Fq "$GITHUB_REPOSITORY"; then
+            echo "The checked-out repository origin does not match $GITHUB_REPOSITORY."
+            exit 1
+          fi
+
+      - name: Fetch deployment branch
+        run: git fetch --no-tags origin "$DEPLOY_BRANCH"
+
+      - name: Check for stale deployment
+        id: deployment
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          fetched_sha="$(git rev-parse FETCH_HEAD)"
+          if [[ "$fetched_sha" != "$DEPLOY_SHA" ]]; then
+            echo "Skipping stale deployment for $DEPLOY_SHA; origin/$DEPLOY_BRANCH is now $fetched_sha."
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "current=true" >> "$GITHUB_OUTPUT"
+
+      - name: Build deployment binary
+        if: steps.deployment.outputs.current == 'true'
+        run: go build -trimpath -o motchiy-api .
+
+      - name: Recheck deployment branch
+        if: steps.deployment.outputs.current == 'true'
+        id: final-deployment
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          git fetch --no-tags origin "$DEPLOY_BRANCH"
+          fetched_sha="$(git rev-parse FETCH_HEAD)"
+          if [[ "$fetched_sha" != "$DEPLOY_SHA" ]]; then
+            echo "Skipping stale deployment for $DEPLOY_SHA; origin/$DEPLOY_BRANCH is now $fetched_sha."
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "current=true" >> "$GITHUB_OUTPUT"
+
+      - name: Install deployment binary
+        if: steps.final-deployment.outputs.current == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ ! -d "$DEPLOY_DIR" ]]; then
+            echo "Deployment directory does not exist: $DEPLOY_DIR"
+            exit 1
+          fi
+
+          install -m 0755 motchiy-api "$DEPLOY_DIR/motchiy-api.new"
+          mv -f "$DEPLOY_DIR/motchiy-api.new" "$DEPLOY_DIR/motchiy-api"
+
+      - name: Restart service
+        if: steps.final-deployment.outputs.current == 'true'
+        run: sudo -n /usr/bin/systemctl restart "$SERVICE_NAME"
+
+      - name: Verify service is active
+        if: steps.final-deployment.outputs.current == 'true'
+        run: systemctl is-active --quiet "$SERVICE_NAME"
