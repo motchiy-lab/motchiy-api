@@ -205,7 +205,7 @@ func runYtdlp(request *RequestWithURL, taskID string, extractAudio bool) (string
 		return "", "", fmt.Errorf("downloaded file %q is not a regular file", filename)
 	}
 
-	return buildDownloadURL(taskID, filename), strings.TrimSuffix(filename, filepath.Ext(filename)), nil
+	return buildDownloadURL(taskID), strings.TrimSuffix(filename, filepath.Ext(filename)), nil
 }
 
 func downloadThumbnail(request *RequestWithURL, taskID string) (string, string, error) {
@@ -270,14 +270,14 @@ func downloadThumbnail(request *RequestWithURL, taskID string) (string, string, 
 		}
 	}
 
-	return buildDownloadURL(taskID, filename), title, nil
+	return buildDownloadURL(taskID), title, nil
 }
 
-func buildDownloadURL(taskID, filename string) string {
+func buildDownloadURL(taskID string) string {
 	return (&url.URL{
 		Scheme: "https",
 		Host:   downloadHost,
-		Path:   "/ytdlp/" + taskID + "/" + filename,
+		Path:   "/ytdlp?id=" + taskID,
 	}).String()
 }
 
