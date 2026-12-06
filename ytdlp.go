@@ -277,7 +277,10 @@ func buildDownloadURL(taskID string) string {
 	return (&url.URL{
 		Scheme: "https",
 		Host:   downloadHost,
-		Path:   "/ytdlp?id=" + taskID,
+		Path:   "/ytdlp",
+		RawQuery: url.Values{
+			"id": []string{taskID},
+		}.Encode(),
 	}).String()
 }
 
