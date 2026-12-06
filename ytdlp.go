@@ -179,6 +179,7 @@ func runYtdlp(request *RequestWithURL, taskID string, extractAudio bool) (string
 			AudioFormat(request.FileFormat)
 	} else {
 		dl = dl.
+			Format("bestvideo+bestaudio/best").
 			FormatSort("res,ext:mp4:m4a").
 			RecodeVideo(request.FileFormat)
 	}
@@ -204,8 +205,42 @@ func runYtdlp(request *RequestWithURL, taskID string, extractAudio bool) (string
 	if !fileInfo.Mode().IsRegular() {
 		return "", "", fmt.Errorf("downloaded file %q is not a regular file", filename)
 	}
+	if !extractAudio {
+		if err := verifyAudioStream(context.TODO(), filepath.Join(taskDir, filename)); err != nil {
+			return "", "", err
+		}
+	}
 
 	return buildDownloadURL(taskID), strings.TrimSuffix(filename, filepath.Ext(filename)), nil
+}
+
+func verifyAudioStream(ctx context.Context, filename string) error {
+	ffprobe, err := ytdlp.InstallFFprobe(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("locate ffprobe to verify downloaded video audio: %w", err)
+	}
+
+	output, err := exec.CommandContext(
+		ctx,
+		ffprobe.Executable,
+		"-v", "error",
+		"-select_streams", "a",
+		"-show_entries", "stream=codec_type",
+		"-of", "csv=p=0",
+		filename,
+	).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("inspect downloaded video audio: %w: %s", err, strings.TrimSpace(string(output)))
+	}
+	if !hasAudioStream(string(output)) {
+		return fmt.Errorf("downloaded video %q contains no audio stream", filepath.Base(filename))
+	}
+
+	return nil
+}
+
+func hasAudioStream(output string) bool {
+	return strings.TrimSpace(output) != ""
 }
 
 func downloadThumbnail(request *RequestWithURL, taskID string) (string, string, error) {
