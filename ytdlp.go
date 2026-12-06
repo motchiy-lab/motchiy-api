@@ -29,7 +29,7 @@ type TaskStatus struct {
 	DownloadURL string `json:"download_url,omitempty"`
 }
 
-const downloadHost = "dist.motchiy.com"
+const downloadHost = "dl.motchiy.com"
 
 type application struct {
 	config               Config
