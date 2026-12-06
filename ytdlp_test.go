@@ -24,3 +24,23 @@ func TestBuildDownloadURL(t *testing.T) {
 		t.Errorf("EscapedPath() = %q, want %q", parsedURL.EscapedPath(), "/ytdlp")
 	}
 }
+
+func TestHasAudioStream(t *testing.T) {
+	tests := []struct {
+		name   string
+		output string
+		want   bool
+	}{
+		{name: "audio stream", output: "audio\n", want: true},
+		{name: "no audio stream", output: "", want: false},
+		{name: "whitespace only", output: " \n\t", want: false},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := hasAudioStream(test.output); got != test.want {
+				t.Errorf("hasAudioStream(%q) = %t, want %t", test.output, got, test.want)
+			}
+		})
+	}
+}
