@@ -181,7 +181,7 @@ func runYtdlp(request *RequestWithURL, taskID string, extractAudio bool) (string
 		dl = dl.
 			Format("bestvideo+bestaudio/best").
 			FormatSort("res,ext:mp4:m4a").
-			RecodeVideo(request.FileFormat)
+			MergeOutputFormat(request.FileFormat)
 	}
 
 	result, err := dl.Print("after_move:filepath").Run(context.TODO(), request.VideoURL)
