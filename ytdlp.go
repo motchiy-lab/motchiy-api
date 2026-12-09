@@ -169,8 +169,12 @@ func runYtdlp(request *RequestWithURL, taskID string, extractAudio bool) (string
 
 	dl := newYtdlpCommand(taskID).
 		Encoding("utf-8").
-		Output(filepath.Join(taskDir, "%(title)S.%(ext)s")).
-		Cookies("cookies.txt")
+		Output(filepath.Join(taskDir, "%(title)s.%(ext)s")).
+		Cookies("cookies.txt").
+		EmbedThumbnail().
+		EmbedMetadata().
+		ConvertThumbnails("jpg")
+		
 
 	if extractAudio {
 		dl = dl.
