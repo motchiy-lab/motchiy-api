@@ -89,7 +89,7 @@ func(app * application) downloadFromURL(c * gin.Context) {
             if err != nil {
                 finishTask(id, TaskStatus {
                     Status: "failed",
-                    Message: err.Error()
+                    Message: err.Error(),
                 }, cleanupAfter)
                 return
             }
@@ -102,8 +102,7 @@ func(app * application) downloadFromURL(c * gin.Context) {
             downloadURL,
             title,
             err = downloadThumbnail( & request, id)
-        }
-        else {
+        } else {
             downloadURL,
             title,
             err = runYtdlp( & request, id, extractAudio)
@@ -111,7 +110,7 @@ func(app * application) downloadFromURL(c * gin.Context) {
         if err != nil {
             finishTask(id, TaskStatus {
                 Status: "failed",
-                Message: err.Error()
+                Message: err.Error(),
             }, cleanupAfter)
             return
         }
@@ -153,7 +152,7 @@ func(app * application) getTaskStatus(c * gin.Context) {
     ok := tasks.Load(taskID)
     if !ok {
         c.JSON(http.StatusNotFound, gin.H {
-            "error": "Task not found"
+            "error": "Task not found",
         })
         return
     }
@@ -355,7 +354,7 @@ func buildDownloadURL(taskID string) string {
         Path: "/ytdlp",
         RawQuery: url.Values {
             "id": [] string {
-                taskID
+                taskID,
             },
         }.Encode(),
     }).String()
@@ -408,7 +407,7 @@ func normalizeYouTubeURL(rawURL string)(string, bool, error) {
     }
     queryValues := url.Values {
         "list": [] string {
-            playlistID
+            playlistID,
         }
     }
     return "https://www.youtube.com/playlist?" + queryValues.Encode(), true, nil
