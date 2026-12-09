@@ -29,6 +29,10 @@
       "requests": 60,
       "window_seconds": 60
     },
+    "/meow": {
+      "requests": 60,
+      "window_seconds": 60
+    },
     "/ytdlp/request": {
       "requests": 3,
       "window_seconds": 60
@@ -52,5 +56,5 @@
     "vorbis",
     "flac"
   ],
-  "image_formats": ["jpeg", "png", "webp", "bmp", "avif", "gif"]
+  "image_formats": ["jpeg", "jpg", "png", "webp", "bmp", "avif", "gif"]
 }

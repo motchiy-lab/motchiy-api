@@ -27,16 +27,19 @@ type RequestForYtdlp struct {
 func (app *application) downloadWithYtdlp(c *gin.Context) {
 	var request RequestForYtdlp
 	if err := c.ShouldBindJSON(&request); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": err.Error(),
+		})
 		return
 	}
 
 	isPlaylist, err := normalizeDownloadRequest(&request)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": err.Error(),
+		})
 		return
 	}
-
 	extractThumbnail := app.config.isImageFormat(request.FileFormat)
 	extractAudio := app.config.isAudioFormat(request.FileFormat)
 	app.startDownloadTask(c, request, request.FileFormat, func(id string) (string, string, error) {
@@ -85,8 +88,14 @@ func runYtdlp(request *RequestForYtdlp, taskID string, extractAudio bool) (strin
 
 	dl := newYtdlpCommand(taskID).
 		Encoding("utf-8").
-		Output(filepath.Join(taskDir, "%(title)S.%(ext)s")).
-		Cookies("cookies.txt")
+		Output(filepath.Join(taskDir, "%(title)s.%(ext)s")).
+		Cookies("cookies.txt").
+		EmbedThumbnail().
+		EmbedMetadata().
+		ConvertThumbnails("jpg").
+		EmbedThumbnail().
+		EmbedMetadata().
+		ConvertThumbnails("jpg")
 
 	if extractAudio {
 		dl = dl.
@@ -100,7 +109,8 @@ func runYtdlp(request *RequestForYtdlp, taskID string, extractAudio bool) (strin
 			MergeOutputFormat(request.FileFormat)
 	}
 
-	result, err := dl.Print("after_move:filepath").Run(context.TODO(), request.VideoURL)
+	result,
+		err := dl.Print("after_move:filepath").Run(context.TODO(), request.VideoURL)
 	if err != nil {
 		return "", "", err
 	}
@@ -114,7 +124,8 @@ func runYtdlp(request *RequestForYtdlp, taskID string, extractAudio bool) (strin
 	if filename == "." || filename == string(filepath.Separator) {
 		return "", "", fmt.Errorf("yt-dlp reported an invalid downloaded file path")
 	}
-	fileInfo, err := os.Stat(filepath.Join(taskDir, filename))
+	fileInfo,
+		err := os.Stat(filepath.Join(taskDir, filename))
 	if err != nil {
 		return "", "", fmt.Errorf("locate downloaded file %q: %w", filename, err)
 	}
@@ -127,7 +138,9 @@ func runYtdlp(request *RequestForYtdlp, taskID string, extractAudio bool) (strin
 		}
 	}
 
-	return buildDownloadURL(taskID), strings.TrimSuffix(filename, filepath.Ext(filename)), nil
+	return buildDownloadURL(taskID),
+		strings.TrimSuffix(filename, filepath.Ext(filename)),
+		nil
 }
 
 func downloadThumbnail(request *RequestForYtdlp, taskID string) (string, string, error) {
@@ -136,9 +149,10 @@ func downloadThumbnail(request *RequestForYtdlp, taskID string) (string, string,
 		return "", "", err
 	}
 
-	_, err := newYtdlpCommand(taskID).
+	_,
+		err := newYtdlpCommand(taskID).
 		Encoding("utf-8").
-		Output(filepath.Join(taskDir, "%(title)S.%(ext)s")).
+		Output(filepath.Join(taskDir, "%(title)s.%(ext)s")).
 		Cookies("cookies.txt").
 		SkipDownload().
 		WriteThumbnail().
@@ -147,7 +161,8 @@ func downloadThumbnail(request *RequestForYtdlp, taskID string) (string, string,
 		return "", "", err
 	}
 
-	entries, err := os.ReadDir(taskDir)
+	entries,
+		err := os.ReadDir(taskDir)
 	if err != nil {
 		return "", "", fmt.Errorf("list downloaded thumbnail files: %w", err)
 	}
@@ -168,7 +183,8 @@ func downloadThumbnail(request *RequestForYtdlp, taskID string) (string, string,
 
 	title := strings.TrimSuffix(sourceFilename, filepath.Ext(sourceFilename))
 	sourcePath := filepath.Join(taskDir, sourceFilename)
-	sourceInfo, err := os.Stat(sourcePath)
+	sourceInfo,
+		err := os.Stat(sourcePath)
 	if err != nil {
 		return "", "", fmt.Errorf("stat downloaded thumbnail %q: %w", sourceFilename, err)
 	}
@@ -179,7 +195,8 @@ func downloadThumbnail(request *RequestForYtdlp, taskID string) (string, string,
 	filename := title + "." + request.FileFormat
 	if !strings.EqualFold(filepath.Ext(sourceFilename), "."+request.FileFormat) {
 		outputPath := filepath.Join(taskDir, filename)
-		output, err := exec.CommandContext(
+		output,
+			err := exec.CommandContext(
 			context.TODO(),
 			"ffmpeg",
 			"-y",
@@ -191,8 +208,10 @@ func downloadThumbnail(request *RequestForYtdlp, taskID string) (string, string,
 			return "", "", fmt.Errorf("convert thumbnail to %q: %w: %s", request.FileFormat, err, strings.TrimSpace(string(output)))
 		}
 	}
-
-	return buildDownloadURL(taskID), title, nil
+	os.Remove(sourcePath)
+	return buildDownloadURL(taskID),
+		title,
+		nil
 }
 
 var youtubeVideoIDPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{11}$`)
@@ -240,12 +259,17 @@ func normalizeYouTubeURL(rawURL string) (string, bool, error) {
 	if playlistID == "" {
 		return "", false, fmt.Errorf("YouTube URL must contain a video or playlist ID")
 	}
-	queryValues := url.Values{"list": []string{playlistID}}
+	queryValues := url.Values{
+		"list": []string{
+			playlistID,
+		},
+	}
 	return "https://www.youtube.com/playlist?" + queryValues.Encode(), true, nil
 }
 
 func resolvePlaylistVideoURL(playlistURL string, taskID string) (string, error) {
-	result, err := newYtdlpCommand(taskID).
+	result,
+		err := newYtdlpCommand(taskID).
 		FlatPlaylist().
 		PlaylistItems("1").
 		JsRuntimes("node").
@@ -266,7 +290,8 @@ func resolvePlaylistVideoURL(playlistURL string, taskID string) (string, error) 
 		return "", fmt.Errorf("failed to read output: %w", err)
 	}
 
-	return "", fmt.Errorf("playlist does not contain a resolvable video")
+	return "",
+		fmt.Errorf("playlist does not contain a resolvable video")
 }
 
 func newYtdlpCommand(taskID string) *ytdlp.Command {

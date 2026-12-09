@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"net"
 	"net/http"
 
@@ -28,7 +29,8 @@ func newRouter(app *application) (*gin.Engine, error) {
 	router.Use(rateLimitMiddleware(app.config.RateLimits, proxyNetworks, limiter))
 
 	router.GET("/hello", app.sayHello)
-	router.GET("/health", app.getHealth)
+	router.GET("/health", app.health)
+	router.GET("/meow", app.sayMeow)
 
 	ytdlpGroup := router.Group("/ytdlp")
 	ytdlpGroup.Use(corsMiddleware(app.config.CORSAllowedOrigin))
@@ -65,7 +67,33 @@ func (app *application) sayHello(c *gin.Context) {
 	})
 }
 
-func (app *application) getHealth(c *gin.Context) {
+type catSound struct {
+	Language string `json:"language"`
+	Message  string `json:"message"`
+}
+
+var catSounds = []catSound{
+	{Language: "ja", Message: "にゃー"},
+	{Language: "en", Message: "meow"},
+	{Language: "fr", Message: "miaou"},
+	{Language: "de", Message: "miau"},
+	{Language: "es", Message: "miau"},
+	{Language: "it", Message: "miao"},
+	{Language: "ko", Message: "야옹"},
+	{Language: "zh", Message: "喵"},
+	{Language: "ru", Message: "мяу"},
+}
+
+func (app *application) sayMeow(c *gin.Context) {
+	selected := catSounds[rand.IntN(len(catSounds))]
+
+	c.JSON(http.StatusOK, gin.H{
+		"language": selected.Language,
+		"message":  selected.Message,
+	})
+}
+
+func (app *application) health(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"status": "ok",
 	})
