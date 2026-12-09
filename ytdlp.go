@@ -46,34 +46,34 @@ type RequestWithURL struct {
 
 func(app * application) downloadFromURL(c * gin.Context) {
     var request RequestWithURL
-    if err: = c.ShouldBindJSON( & request);
+    if err := c.ShouldBindJSON( & request);
     err != nil {
         c.JSON(http.StatusBadRequest, gin.H {
-            "error": err.Error()
+            "error": err.Error(),
         })
         return
     }
 
-    isPlaylist, err: = normalizeDownloadRequest( & request)
+    isPlaylist, err := normalizeDownloadRequest( & request)
     if err != nil {
         c.JSON(http.StatusBadRequest, gin.H {
-            "error": err.Error()
+            "error": err.Error(),
         })
         return
     }
     if !app.config.supportsFormat(request.FileFormat) {
         c.JSON(http.StatusBadRequest, gin.H {
-            "error": "unsupported file format: " + request.FileFormat
+            "error": "unsupported file format: " + request.FileFormat,
         })
         return
     }
 
-    extractThumbnail: = app.config.isImageFormat(request.FileFormat)
-    extractAudio: = app.config.isAudioFormat(request.FileFormat)
-    cleanupAfter: = time.Duration(app.config.TaskCleanupAfterSeconds) * time.Second
-    clientIP: = requestClientIP(c, app.trustedProxyNetworks)
+    extractThumbnail := app.config.isImageFormat(request.FileFormat)
+    extractAudio := app.config.isAudioFormat(request.FileFormat)
+    cleanupAfter := time.Duration(app.config.TaskCleanupAfterSeconds) * time.Second
+    clientIP := requestClientIP(c, app.trustedProxyNetworks)
 
-    taskID: = uuid.New().String()
+    taskID := uuid.New().String()
     tasks.Store(taskID, TaskStatus {
         Status: "processing",
         Message: "Processing started",
@@ -85,7 +85,7 @@ func(app * application) downloadFromURL(c * gin.Context) {
                 Status: "processing",
                 Message: "Resolving playlist",
             })
-            videoURL, err: = resolvePlaylistVideoURL(request.VideoURL, id)
+            videoURL, err := resolvePlaylistVideoURL(request.VideoURL, id)
             if err != nil {
                 finishTask(id, TaskStatus {
                     Status: "failed",
@@ -116,7 +116,7 @@ func(app * application) downloadFromURL(c * gin.Context) {
             return
         }
         if app.downloadAudit != nil {
-            if err: = app.downloadAudit.record(clientIP, title, request.FileFormat);
+            if err := app.downloadAudit.record(clientIP, title, request.FileFormat);
             err != nil {
                 log.Printf("ダウンロード履歴の記録に失敗しました (task=%s): %v", id, err)
             }
@@ -138,8 +138,8 @@ func(app * application) downloadFromURL(c * gin.Context) {
 func finishTask(taskID string, status TaskStatus, cleanupAfter time.Duration) {
     tasks.Store(taskID, status)
     time.AfterFunc(cleanupAfter, func() {
-        taskDir: = filepath.Join(download_dir, taskID)
-        if err: = os.RemoveAll(taskDir);err != nil {
+        taskDir := filepath.Join(download_dir, taskID)
+        if err := os.RemoveAll(taskDir);err != nil {
             log.Printf("タスクディレクトリの削除に失敗しました (task=%s): %v", taskID, err)
             return
         }
@@ -148,9 +148,9 @@ func finishTask(taskID string, status TaskStatus, cleanupAfter time.Duration) {
 }
 
 func(app * application) getTaskStatus(c * gin.Context) {
-    taskID: = c.Param("id")
+    taskID := c.Param("id")
     status,
-    ok: = tasks.Load(taskID)
+    ok := tasks.Load(taskID)
     if !ok {
         c.JSON(http.StatusNotFound, gin.H {
             "error": "Task not found"
@@ -174,7 +174,7 @@ func normalizeDownloadRequest(request * RequestWithURL)(bool, error) {
         request.Platform = "unknown"
     }
 
-    normalizedURL, isPlaylist, err: = normalizeYouTubeURL(request.VideoURL)
+    normalizedURL, isPlaylist, err := normalizeYouTubeURL(request.VideoURL)
     if err != nil {
         return false, err
     }
@@ -184,12 +184,12 @@ func normalizeDownloadRequest(request * RequestWithURL)(bool, error) {
 }
 
 func runYtdlp(request * RequestWithURL, taskID string, extractAudio bool)(string, string, error) {
-    taskDir: = filepath.Join(download_dir, taskID)
-    if err: = os.MkdirAll(taskDir, 0755);err != nil {
+    taskDir := filepath.Join(download_dir, taskID)
+    if err := os.MkdirAll(taskDir, 0755);err != nil {
         return "", "", err
     }
 
-    dl: = newYtdlpCommand(taskID).
+    dl := newYtdlpCommand(taskID).
     Encoding("utf-8").
     Output(filepath.Join(taskDir, "%(title)s.%(ext)s")).
     Cookies("cookies.txt").
@@ -211,22 +211,22 @@ func runYtdlp(request * RequestWithURL, taskID string, extractAudio bool)(string
     }
 
     result,
-    err: = dl.Print("after_move:filepath").Run(context.TODO(), request.VideoURL)
+    err := dl.Print("after_move:filepath").Run(context.TODO(), request.VideoURL)
     if err != nil {
         return "", "", err
     }
 
-    output: = strings.TrimSpace(result.Stdout)
+    output := strings.TrimSpace(result.Stdout)
     if output == "" {
         return "", "", fmt.Errorf("yt-dlp completed without reporting the downloaded file path")
     }
-    outputLines: = strings.Split(output, "\n")
-    filename: = filepath.Base(strings.TrimSpace(outputLines[len(outputLines) - 1]))
+    outputLines := strings.Split(output, "\n")
+    filename := filepath.Base(strings.TrimSpace(outputLines[len(outputLines) - 1]))
     if filename == "." || filename == string(filepath.Separator) {
         return "", "", fmt.Errorf("yt-dlp reported an invalid downloaded file path")
     }
     fileInfo,
-    err: = os.Stat(filepath.Join(taskDir, filename))
+    err := os.Stat(filepath.Join(taskDir, filename))
     if err != nil {
         return "", "", fmt.Errorf("locate downloaded file %q: %w", filename, err)
     }
@@ -234,7 +234,7 @@ func runYtdlp(request * RequestWithURL, taskID string, extractAudio bool)(string
         return "", "", fmt.Errorf("downloaded file %q is not a regular file", filename)
     }
     if !extractAudio {
-        if err: = verifyAudioStream(context.TODO(), filepath.Join(taskDir, filename));
+        if err := verifyAudioStream(context.TODO(), filepath.Join(taskDir, filename));
         err != nil {
             return "", "", err
         }
@@ -247,13 +247,13 @@ func runYtdlp(request * RequestWithURL, taskID string, extractAudio bool)(string
 
 func verifyAudioStream(ctx context.Context, filename string) error {
     ffprobe,
-    err: = ytdlp.InstallFFprobe(ctx, nil)
+    err := ytdlp.InstallFFprobe(ctx, nil)
     if err != nil {
         return fmt.Errorf("locate ffprobe to verify downloaded video audio: %w", err)
     }
 
     output,
-    err: = exec.CommandContext(
+    err := exec.CommandContext(
         ctx,
         ffprobe.Executable,
         "-v", "error",
@@ -277,13 +277,13 @@ func hasAudioStream(output string) bool {
 }
 
 func downloadThumbnail(request * RequestWithURL, taskID string)(string, string, error) {
-    taskDir: = filepath.Join(download_dir, taskID)
-    if err: = os.MkdirAll(taskDir, 0755);err != nil {
+    taskDir := filepath.Join(download_dir, taskID)
+    if err := os.MkdirAll(taskDir, 0755);err != nil {
         return "", "", err
     }
 
     _,
-    err: = newYtdlpCommand(taskID).
+    err := newYtdlpCommand(taskID).
     Encoding("utf-8").
     Output(filepath.Join(taskDir, "%(title)s.%(ext)s")).
     Cookies("cookies.txt").
@@ -295,14 +295,14 @@ func downloadThumbnail(request * RequestWithURL, taskID string)(string, string, 
     }
 
     entries,
-    err: = os.ReadDir(taskDir)
+    err := os.ReadDir(taskDir)
     if err != nil {
         return "", "", fmt.Errorf("list downloaded thumbnail files: %w", err)
     }
 
     var sourceFilename string
     for _,
-    entry: = range entries {
+    entry := range entries {
         if entry.IsDir() {
             continue
         }
@@ -315,10 +315,10 @@ func downloadThumbnail(request * RequestWithURL, taskID string)(string, string, 
         return "", "", fmt.Errorf("locate downloaded thumbnail")
     }
 
-    title: = strings.TrimSuffix(sourceFilename, filepath.Ext(sourceFilename))
-    sourcePath: = filepath.Join(taskDir, sourceFilename)
+    title := strings.TrimSuffix(sourceFilename, filepath.Ext(sourceFilename))
+    sourcePath := filepath.Join(taskDir, sourceFilename)
     sourceInfo,
-    err: = os.Stat(sourcePath)
+    err := os.Stat(sourcePath)
     if err != nil {
         return "", "", fmt.Errorf("stat downloaded thumbnail %q: %w", sourceFilename, err)
     }
@@ -326,11 +326,11 @@ func downloadThumbnail(request * RequestWithURL, taskID string)(string, string, 
         return "", "", fmt.Errorf("downloaded thumbnail %q is not a regular file", sourceFilename)
     }
 
-    filename: = title + "." + request.FileFormat
+    filename := title + "." + request.FileFormat
     if !strings.EqualFold(filepath.Ext(sourceFilename), "." + request.FileFormat) {
-        outputPath: = filepath.Join(taskDir, filename)
+        outputPath := filepath.Join(taskDir, filename)
         output,
-        err: = exec.CommandContext(
+        err := exec.CommandContext(
             context.TODO(),
             "ffmpeg",
             "-y",
@@ -368,14 +368,14 @@ func normalizeYouTubeURL(rawURL string)(string, bool, error) {
     if rawURL == "" {
         return "", false, fmt.Errorf("video URL is required")
     }
-    parsed, err: = url.Parse(rawURL)
+    parsed, err := url.Parse(rawURL)
     if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
         return rawURL, false, nil
     }
 
-    host: = strings.TrimSuffix(strings.ToLower(parsed.Hostname()), ".")
-    isShortURL: = host == "youtu.be"
-    isYouTubeHost: = host == "youtube.com" || strings.HasSuffix(host, ".youtube.com")
+    host := strings.TrimSuffix(strings.ToLower(parsed.Hostname()), ".")
+    isShortURL := host == "youtu.be"
+    isYouTubeHost := host == "youtube.com" || strings.HasSuffix(host, ".youtube.com")
     if !isShortURL && !isYouTubeHost {
         return rawURL, false, nil
     }
@@ -384,12 +384,12 @@ func normalizeYouTubeURL(rawURL string)(string, bool, error) {
         return "", false, fmt.Errorf("invalid YouTube URL")
     }
 
-    query: = parsed.Query()
-    videoID: = query.Get("v")
+    query := parsed.Query()
+    videoID := query.Get("v")
     if isShortURL {
         videoID = strings.Split(strings.Trim(parsed.Path, "/"), "/")[0]
     } else if videoID == "" {
-        segments: = strings.Split(strings.Trim(parsed.Path, "/"), "/")
+        segments := strings.Split(strings.Trim(parsed.Path, "/"), "/")
         if len(segments) == 2 && (segments[0] == "shorts" || segments[0] == "embed" || segments[0] == "live") {
             videoID = segments[1]
         }
@@ -402,11 +402,11 @@ func normalizeYouTubeURL(rawURL string)(string, bool, error) {
         return "https://www.youtube.com/watch?v=" + videoID, false, nil
     }
 
-    playlistID: = query.Get("list")
+    playlistID := query.Get("list")
     if playlistID == "" {
         return "", false, fmt.Errorf("YouTube URL must contain a video or playlist ID")
     }
-    queryValues: = url.Values {
+    queryValues := url.Values {
         "list": [] string {
             playlistID
         }
@@ -416,7 +416,7 @@ func normalizeYouTubeURL(rawURL string)(string, bool, error) {
 
 func resolvePlaylistVideoURL(playlistURL string, taskID string)(string, error) {
     result,
-    err: = newYtdlpCommand(taskID).
+    err := newYtdlpCommand(taskID).
     FlatPlaylist().
     PlaylistItems("1").
     JsRuntimes("node").
@@ -427,14 +427,14 @@ func resolvePlaylistVideoURL(playlistURL string, taskID string)(string, error) {
         return "", fmt.Errorf("resolve first video in playlist: %w", err)
     }
 
-    scanner: = bufio.NewScanner(strings.NewReader(result.Stdout))
+    scanner := bufio.NewScanner(strings.NewReader(result.Stdout))
     for scanner.Scan() {
-        if id: = strings.TrimSpace(scanner.Text());
+        if id := strings.TrimSpace(scanner.Text());
         youtubeVideoIDPattern.MatchString(id) {
             return "https://www.youtube.com/watch?v=" + id, nil
         }
     }
-    if err: = scanner.Err();err != nil {
+    if err := scanner.Err();err != nil {
         return "", fmt.Errorf("failed to read output: %w", err)
     }
 
