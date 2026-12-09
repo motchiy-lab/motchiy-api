@@ -285,7 +285,7 @@ func downloadThumbnail(request * RequestWithURL, taskID string)(string, string, 
     _,
     err: = newYtdlpCommand(taskID).
     Encoding("utf-8").
-    Output(filepath.Join(taskDir, "%(title)S.%(ext)s")).
+    Output(filepath.Join(taskDir, "%(title)s.%(ext)s")).
     Cookies("cookies.txt").
     SkipDownload().
     WriteThumbnail().
@@ -342,7 +342,7 @@ func downloadThumbnail(request * RequestWithURL, taskID string)(string, string, 
             return "", "", fmt.Errorf("convert thumbnail to %q: %w: %s", request.FileFormat, err, strings.TrimSpace(string(output)))
         }
     }
-
+    os.Remove(sourcePath)
     return buildDownloadURL(taskID),
     title,
     nil
