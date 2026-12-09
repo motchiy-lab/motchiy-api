@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"math"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"slices"
@@ -34,6 +35,7 @@ func newRouter(app *application) (*gin.Engine, error) {
 
 	router.GET("/hello", app.sayHello)
 	router.GET("/health", app.health)
+	router.GET("/meow", app.sayMeow)
 
 	ytdlpGroup := router.Group("/ytdlp")
 	ytdlpGroup.Use(corsMiddleware(app.config.CORSAllowedOrigin))
@@ -199,6 +201,32 @@ func containsOrigin(origins []string, origin string) bool {
 func (app *application) sayHello(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"message": "hello world",
+	})
+}
+
+type catSound struct {
+	Language string `json:"language"`
+	Message  string `json:"message"`
+}
+
+var catSounds = []catSound{
+	{Language: "ja", Message: "にゃー"},
+	{Language: "en", Message: "meow"},
+	{Language: "fr", Message: "miaou"},
+	{Language: "de", Message: "miau"},
+	{Language: "es", Message: "miau"},
+	{Language: "it", Message: "miao"},
+	{Language: "ko", Message: "야옹"},
+	{Language: "zh", Message: "喵"},
+	{Language: "ru", Message: "мяу"},
+}
+
+func (app *application) sayMeow(c *gin.Context) {
+	selected := catSounds[rand.IntN(len(catSounds))]
+
+	c.JSON(http.StatusOK, gin.H{
+		"language": selected.Language,
+		"message":  selected.Message,
 	})
 }
 
