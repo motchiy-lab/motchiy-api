@@ -408,7 +408,7 @@ func normalizeYouTubeURL(rawURL string)(string, bool, error) {
     queryValues := url.Values {
         "list": [] string {
             playlistID,
-        }
+        },
     }
     return "https://www.youtube.com/playlist?" + queryValues.Encode(), true, nil
 }
