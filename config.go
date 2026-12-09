@@ -13,6 +13,14 @@ import (
 	"github.com/joho/godotenv"
 )
 
+const downloadHost = "dl.motchiy.com"
+
+type application struct {
+	config               Config
+	trustedProxyNetworks []*net.IPNet
+	downloadAudit        *downloadAuditLogger
+}
+
 type Config struct {
 	BindPort                string                     `json:"bind_port"`
 	VideoFormats            []string                   `json:"video_formats"`

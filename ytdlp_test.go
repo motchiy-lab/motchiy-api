@@ -25,6 +25,21 @@ func TestBuildDownloadURL(t *testing.T) {
 	}
 }
 
+func TestBuildDownloadURLForService(t *testing.T) {
+	const taskID = "e91d5f30-7db4-4c1c-9224-04214781a199"
+
+	parsedURL, err := url.Parse(buildDownloadURLForService(taskID, "gallery-dl"))
+	if err != nil {
+		t.Fatalf("url.Parse: %v", err)
+	}
+	if parsedURL.Path != "/gallery-dl" {
+		t.Errorf("Path = %q, want %q", parsedURL.Path, "/gallery-dl")
+	}
+	if got := parsedURL.Query().Get("id"); got != taskID {
+		t.Errorf("query id = %q, want %q", got, taskID)
+	}
+}
+
 func TestHasAudioStream(t *testing.T) {
 	tests := []struct {
 		name   string

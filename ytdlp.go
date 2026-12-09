@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -13,39 +12,20 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"sync"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"github.com/lrstanley/go-ytdlp"
 )
 
-var tasks sync.Map
-
-type TaskStatus struct {
-	Status      string `json:"status"`
-	Message     string `json:"message"`
-	DownloadURL string `json:"download_url,omitempty"`
-}
-
-const downloadHost = "dl.motchiy.com"
-
-type application struct {
-	config               Config
-	trustedProxyNetworks []*net.IPNet
-	downloadAudit        *downloadAuditLogger
-}
-
-type RequestWithURL struct {
+type RequestForYtdlp struct {
 	VideoURL     string `json:"videoUrl" binding:"required"`
 	FileFormat   string `json:"fileFormat"`
 	VideoQuality string `json:"videoQuality"`
 	Platform     string `json:"platform"`
 }
 
-func (app *application) downloadFromURL(c *gin.Context) {
-	var request RequestWithURL
+func (app *application) downloadWithYtdlp(c *gin.Context) {
+	var request RequestForYtdlp
 	if err := c.ShouldBindJSON(&request); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -56,23 +36,10 @@ func (app *application) downloadFromURL(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if !app.config.supportsFormat(request.FileFormat) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "unsupported file format: " + request.FileFormat})
-		return
-	}
 
 	extractThumbnail := app.config.isImageFormat(request.FileFormat)
 	extractAudio := app.config.isAudioFormat(request.FileFormat)
-	cleanupAfter := time.Duration(app.config.TaskCleanupAfterSeconds) * time.Second
-	clientIP := requestClientIP(c, app.trustedProxyNetworks)
-
-	taskID := uuid.New().String()
-	tasks.Store(taskID, TaskStatus{
-		Status:  "processing",
-		Message: "Processing started",
-	})
-
-	go func(id string, request RequestWithURL, extractAudio, extractThumbnail, isPlaylist bool) {
+	app.startDownloadTask(c, request, request.FileFormat, func(id string) (string, string, error) {
 		if isPlaylist {
 			tasks.Store(id, TaskStatus{
 				Status:  "processing",
@@ -80,71 +47,20 @@ func (app *application) downloadFromURL(c *gin.Context) {
 			})
 			videoURL, err := resolvePlaylistVideoURL(request.VideoURL, id)
 			if err != nil {
-				finishTask(id, TaskStatus{Status: "failed", Message: err.Error()}, cleanupAfter)
-				return
+				return "", "", err
 			}
 			request.VideoURL = videoURL
 		}
 
-		var downloadURL, title string
-		var err error
 		if extractThumbnail {
-			downloadURL, title, err = downloadThumbnail(&request, id)
-		} else {
-			downloadURL, title, err = runYtdlp(&request, id, extractAudio)
+			return downloadThumbnail(&request, id)
 		}
-		if err != nil {
-			finishTask(id, TaskStatus{Status: "failed", Message: err.Error()}, cleanupAfter)
-			return
-		}
-		if app.downloadAudit != nil {
-			if err := app.downloadAudit.record(clientIP, title, request.FileFormat); err != nil {
-				log.Printf("ダウンロード履歴の記録に失敗しました (task=%s): %v", id, err)
-			}
-		}
-		finishTask(id, TaskStatus{
-			Status:      "completed",
-			Message:     "Finished successfully",
-			DownloadURL: downloadURL,
-		}, cleanupAfter)
-	}(taskID, request, extractAudio, extractThumbnail, isPlaylist)
-
-	c.JSON(http.StatusAccepted, gin.H{
-		"task_id": taskID,
-		"status":  "started",
-		"request": request,
+		return runYtdlp(&request, id, extractAudio)
 	})
 }
 
-func finishTask(taskID string, status TaskStatus, cleanupAfter time.Duration) {
-	tasks.Store(taskID, status)
-	time.AfterFunc(cleanupAfter, func() {
-		taskDir := filepath.Join(download_dir, taskID)
-		if err := os.RemoveAll(taskDir); err != nil {
-			log.Printf("タスクディレクトリの削除に失敗しました (task=%s): %v", taskID, err)
-			return
-		}
-		log.Printf("タスクディレクトリを削除しました (task=%s)", taskID)
-	})
-}
-
-func (app *application) getTaskStatus(c *gin.Context) {
-	taskID := c.Param("id")
-	status, ok := tasks.Load(taskID)
-	if !ok {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Task not found"})
-		return
-	}
-
-	c.JSON(http.StatusOK, status)
-}
-
-func normalizeDownloadRequest(request *RequestWithURL) (bool, error) {
-	request.FileFormat = strings.TrimSpace(request.FileFormat)
-	if request.FileFormat == "" {
-		request.FileFormat = "mp4"
-	}
-	request.FileFormat = strings.ToLower(strings.TrimPrefix(request.FileFormat, "."))
+func normalizeDownloadRequest(request *RequestForYtdlp) (bool, error) {
+	request.FileFormat = normalizeMediaFormat(request.FileFormat, "mp4")
 	if request.VideoQuality == "" {
 		request.VideoQuality = "best"
 	}
@@ -161,7 +77,7 @@ func normalizeDownloadRequest(request *RequestWithURL) (bool, error) {
 	return isPlaylist, nil
 }
 
-func runYtdlp(request *RequestWithURL, taskID string, extractAudio bool) (string, string, error) {
+func runYtdlp(request *RequestForYtdlp, taskID string, extractAudio bool) (string, string, error) {
 	taskDir := filepath.Join(download_dir, taskID)
 	if err := os.MkdirAll(taskDir, 0755); err != nil {
 		return "", "", err
@@ -214,36 +130,7 @@ func runYtdlp(request *RequestWithURL, taskID string, extractAudio bool) (string
 	return buildDownloadURL(taskID), strings.TrimSuffix(filename, filepath.Ext(filename)), nil
 }
 
-func verifyAudioStream(ctx context.Context, filename string) error {
-	ffprobe, err := ytdlp.InstallFFprobe(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("locate ffprobe to verify downloaded video audio: %w", err)
-	}
-
-	output, err := exec.CommandContext(
-		ctx,
-		ffprobe.Executable,
-		"-v", "error",
-		"-select_streams", "a",
-		"-show_entries", "stream=codec_type",
-		"-of", "csv=p=0",
-		filename,
-	).CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("inspect downloaded video audio: %w: %s", err, strings.TrimSpace(string(output)))
-	}
-	if !hasAudioStream(string(output)) {
-		return fmt.Errorf("downloaded video %q contains no audio stream", filepath.Base(filename))
-	}
-
-	return nil
-}
-
-func hasAudioStream(output string) bool {
-	return strings.TrimSpace(output) != ""
-}
-
-func downloadThumbnail(request *RequestWithURL, taskID string) (string, string, error) {
+func downloadThumbnail(request *RequestForYtdlp, taskID string) (string, string, error) {
 	taskDir := filepath.Join(download_dir, taskID)
 	if err := os.MkdirAll(taskDir, 0755); err != nil {
 		return "", "", err
@@ -306,17 +193,6 @@ func downloadThumbnail(request *RequestWithURL, taskID string) (string, string, 
 	}
 
 	return buildDownloadURL(taskID), title, nil
-}
-
-func buildDownloadURL(taskID string) string {
-	return (&url.URL{
-		Scheme: "https",
-		Host:   downloadHost,
-		Path:   "/ytdlp",
-		RawQuery: url.Values{
-			"id": []string{taskID},
-		}.Encode(),
-	}).String()
 }
 
 var youtubeVideoIDPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{11}$`)
