@@ -9,8 +9,9 @@ import (
 )
 
 type downloadAuditLogger struct {
-	mu   sync.Mutex
-	file *os.File
+	mu          sync.Mutex
+	file        *os.File
+	betterStack *betterStackLogWriter
 }
 
 type downloadAuditRecord struct {
@@ -20,12 +21,12 @@ type downloadAuditRecord struct {
 	Format    string `json:"format"`
 }
 
-func newDownloadAuditLogger(path string) (*downloadAuditLogger, error) {
+func newDownloadAuditLogger(path string, betterStack *betterStackLogWriter) (*downloadAuditLogger, error) {
 	file, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
 	if err != nil {
 		return nil, fmt.Errorf("open download audit log: %w", err)
 	}
-	return &downloadAuditLogger{file: file}, nil
+	return &downloadAuditLogger{file: file, betterStack: betterStack}, nil
 }
 
 func (logger *downloadAuditLogger) record(ipAddress, title, format string) error {
@@ -47,6 +48,11 @@ func (logger *downloadAuditLogger) record(ipAddress, title, format string) error
 	}
 	if _, err := logger.file.Write(record); err != nil {
 		return fmt.Errorf("write download audit record: %w", err)
+	}
+	if logger.betterStack != nil {
+		if err := logger.betterStack.writeJSON(record); err != nil {
+			return err
+		}
 	}
 	return nil
 }

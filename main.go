@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"path/filepath"
@@ -22,26 +23,36 @@ func main() {
 }
 
 func run() error {
+	if err := loadEnv(); err != nil {
+		return err
+	}
+
 	logFile, err := setupLogger()
 	if err != nil {
 		return err
 	}
 	defer logFile.Close()
 
-	log.SetOutput(logFile)
+	betterStackLog, err := newBetterStackLogWriterFromEnv()
+	if err != nil {
+		return err
+	}
+	logOutputs := []io.Writer{logFile}
+	if betterStackLog != nil {
+		logOutputs = append(logOutputs, betterStackLog)
+		defer betterStackLog.Close()
+	}
+	log.SetOutput(io.MultiWriter(logOutputs...))
 	log.SetFlags(log.Ldate | log.Ltime | log.Lshortfile)
-	gin.DefaultWriter = logFile
-	gin.DefaultErrorWriter = logFile
+	gin.DefaultWriter = io.MultiWriter(logOutputs...)
+	gin.DefaultErrorWriter = io.MultiWriter(logOutputs...)
 
-	downloadAudit, err := setupDownloadAuditLogger()
+	downloadAudit, err := setupDownloadAuditLogger(betterStackLog)
 	if err != nil {
 		return err
 	}
 	defer downloadAudit.Close()
 
-	if err := loadEnv(); err != nil {
-		return err
-	}
 	if mode := strings.TrimSpace(os.Getenv("GIN_MODE")); mode != "" {
 		switch mode {
 		case gin.DebugMode, gin.ReleaseMode, gin.TestMode:
@@ -78,8 +89,8 @@ func setupLogger() (*dailyLogWriter, error) {
 	return newDailyLogWriter("logs", time.Now)
 }
 
-func setupDownloadAuditLogger() (*downloadAuditLogger, error) {
-	return newDownloadAuditLogger(filepath.Join("logs", "ytdlp.log"))
+func setupDownloadAuditLogger(betterStackLog *betterStackLogWriter) (*downloadAuditLogger, error) {
+	return newDownloadAuditLogger(filepath.Join("logs", "ytdlp.log"), betterStackLog)
 }
 
 type dailyLogWriter struct {
