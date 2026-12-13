@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"log"
 	"net/http"
 	"os"
 	"os/exec"
@@ -11,11 +10,10 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/lrstanley/go-ytdlp"
 )
 
 type RequestForGalleryDL struct {
-	VideoURL   string `json:"videoUrl" binding:"required"`
+	URL        string `json:"url" binding:"required"`
 	FileFormat string `json:"fileFormat"`
 }
 
@@ -26,114 +24,44 @@ func (app *application) downloadWithGalleryDL(c *gin.Context) {
 		return
 	}
 
-	request.VideoURL = strings.TrimSpace(request.VideoURL)
+	request.URL = strings.TrimSpace(request.URL)
 	request.FileFormat = normalizeMediaFormat(request.FileFormat, "mp4")
-	if request.VideoURL == "" {
+	if request.URL == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "video URL is required"})
 		return
 	}
 
 	extractThumbnail := app.config.isImageFormat(request.FileFormat)
-	extractAudio := app.config.isAudioFormat(request.FileFormat)
 	app.startDownloadTask(c, request, request.FileFormat, func(taskID string) (string, string, error) {
 		if extractThumbnail {
 			return downloadGalleryThumbnail(&request, taskID)
 		}
-		return runGalleryDL(&request, taskID, extractAudio)
+		return runGalleryDL(&request, taskID)
 	})
 }
 
-func runGalleryDL(request *RequestForGalleryDL, taskID string, extractAudio bool) (string, string, error) {
-	taskDir := filepath.Join(download_dir, taskID)
-	if err := os.MkdirAll(taskDir, 0755); err != nil {
-		return "", "", err
-	}
-
-	dl := newYtdlpCommand(taskID).
-		Encoding("utf-8").
-		Output(filepath.Join(taskDir, "%(title)S.%(ext)s")).
-		Cookies("cookies.txt")
-
-	if extractAudio {
-		dl = dl.
-			ExtractAudio().
-			Format("bestaudio/best").
-			AudioFormat(request.FileFormat)
-	} else {
-		dl = dl.
-			Format("bestvideo+bestaudio/best").
-			FormatSort("res,ext:mp4:m4a").
-			MergeOutputFormat(request.FileFormat)
-	}
-
-	result, err := dl.Print("after_move:filepath").Run(context.TODO(), request.VideoURL)
+func runGalleryDL(request *RequestForGalleryDL, taskID string) (string, string, error) {
+	files, err := downloadGalleryFiles(request, taskID)
 	if err != nil {
 		return "", "", err
 	}
 
-	output := strings.TrimSpace(result.Stdout)
-	if output == "" {
-		return "", "", fmt.Errorf("yt-dlp completed without reporting the downloaded file path")
-	}
-	outputLines := strings.Split(output, "\n")
-	filename := filepath.Base(strings.TrimSpace(outputLines[len(outputLines)-1]))
-	if filename == "." || filename == string(filepath.Separator) {
-		return "", "", fmt.Errorf("yt-dlp reported an invalid downloaded file path")
-	}
-	fileInfo, err := os.Stat(filepath.Join(taskDir, filename))
-	if err != nil {
-		return "", "", fmt.Errorf("locate downloaded file %q: %w", filename, err)
-	}
-	if !fileInfo.Mode().IsRegular() {
-		return "", "", fmt.Errorf("downloaded file %q is not a regular file", filename)
-	}
-	if !extractAudio {
-		if err := verifyAudioStream(context.TODO(), filepath.Join(taskDir, filename)); err != nil {
-			return "", "", err
-		}
-	}
-
+	filename := filepath.Base(files[0])
 	return buildDownloadURLForService(taskID, "gallery-dl"), strings.TrimSuffix(filename, filepath.Ext(filename)), nil
 }
 
 func downloadGalleryThumbnail(request *RequestForGalleryDL, taskID string) (string, string, error) {
-	taskDir := filepath.Join(download_dir, taskID)
-	if err := os.MkdirAll(taskDir, 0755); err != nil {
-		return "", "", err
-	}
-
-	_, err := newYtdlpCommand(taskID).
-		Encoding("utf-8").
-		Output(filepath.Join(taskDir, "%(title)S.%(ext)s")).
-		Cookies("cookies.txt").
-		SkipDownload().
-		WriteThumbnail().
-		Run(context.TODO(), request.VideoURL)
+	files, err := downloadGalleryFiles(request, taskID)
 	if err != nil {
 		return "", "", err
 	}
-
-	entries, err := os.ReadDir(taskDir)
-	if err != nil {
-		return "", "", fmt.Errorf("list downloaded thumbnail files: %w", err)
+	if len(files) != 1 {
+		return "", "", fmt.Errorf("expected one downloaded thumbnail, found %d files", len(files))
 	}
 
-	var sourceFilename string
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
-		if sourceFilename != "" {
-			return "", "", fmt.Errorf("multiple downloaded thumbnails found in task directory")
-		}
-		sourceFilename = entry.Name()
-	}
-	if sourceFilename == "" {
-		return "", "", fmt.Errorf("locate downloaded thumbnail")
-	}
-
+	sourceFilename := filepath.Base(files[0])
 	title := strings.TrimSuffix(sourceFilename, filepath.Ext(sourceFilename))
-	sourcePath := filepath.Join(taskDir, sourceFilename)
+	sourcePath := files[0]
 	sourceInfo, err := os.Stat(sourcePath)
 	if err != nil {
 		return "", "", fmt.Errorf("stat downloaded thumbnail %q: %w", sourceFilename, err)
@@ -144,7 +72,7 @@ func downloadGalleryThumbnail(request *RequestForGalleryDL, taskID string) (stri
 
 	filename := title + "." + request.FileFormat
 	if !strings.EqualFold(filepath.Ext(sourceFilename), "."+request.FileFormat) {
-		outputPath := filepath.Join(taskDir, filename)
+		outputPath := filepath.Join(filepath.Dir(sourcePath), filename)
 		output, err := exec.CommandContext(
 			context.TODO(),
 			"ffmpeg",
@@ -161,8 +89,44 @@ func downloadGalleryThumbnail(request *RequestForGalleryDL, taskID string) (stri
 	return buildDownloadURLForService(taskID, "gallery-dl"), title, nil
 }
 
-func gallerydlLogFunc(taskID string) ytdlp.LogCallbackFunc {
-	return func(entry *ytdlp.ResultLog) {
-		log.Printf("[yt-dlp task=%s %s] %s", taskID, entry.Pipe, strings.TrimSpace(entry.Line))
+func downloadGalleryFiles(request *RequestForGalleryDL, taskID string) ([]string, error) {
+	taskDir := filepath.Join(download_dir, taskID)
+	if err := os.MkdirAll(taskDir, 0755); err != nil {
+		return nil, err
 	}
+
+	output, err := executeGalleryDLCommand(context.Background(),
+		"--directory", taskDir,
+		"--",
+		request.URL,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("gallery-dl download failed: %w: %s", err, strings.TrimSpace(string(output)))
+	}
+
+	var files []string
+	err = filepath.WalkDir(taskDir, func(path string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		if info.Mode().IsRegular() {
+			files = append(files, path)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("locate gallery-dl downloaded files: %w", err)
+	}
+	if len(files) == 0 {
+		return nil, fmt.Errorf("gallery-dl completed without downloading any files")
+	}
+
+	return files, nil
 }

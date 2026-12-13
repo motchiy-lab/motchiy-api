@@ -1,0 +1,130 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+)
+
+const galleryDLUpdateInterval = 24 * time.Hour
+
+type pythonCommand struct {
+	executable string
+	args       []string
+}
+
+var (
+	galleryDLPathMu         sync.RWMutex
+	galleryDLPath           string
+	executeGalleryDLCommand = func(ctx context.Context, args ...string) ([]byte, error) {
+		galleryDLPathMu.RLock()
+		executable := galleryDLPath
+		galleryDLPathMu.RUnlock()
+		if executable == "" {
+			executable = "gallery-dl"
+		}
+		return exec.CommandContext(ctx, executable, args...).CombinedOutput()
+	}
+)
+
+func ensureGalleryDL(ctx context.Context) error {
+	if executable, err := exec.LookPath("gallery-dl"); err == nil {
+		setGalleryDLPath(executable)
+		return nil
+	}
+	return installGalleryDL(ctx)
+}
+
+func installGalleryDL(ctx context.Context) error {
+	python, err := findPythonCommand()
+	if err != nil {
+		return err
+	}
+
+	args := append(append([]string{}, python.args...), "-m", "pip", "install", "--user", "--upgrade", "gallery-dl")
+	output, err := exec.CommandContext(ctx, python.executable, args...).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("install or update gallery-dl: %w: %s", err, strings.TrimSpace(string(output)))
+	}
+
+	executable, err := locateInstalledGalleryDL(ctx, python)
+	if err != nil {
+		return err
+	}
+	setGalleryDLPath(executable)
+	return nil
+}
+
+func findPythonCommand() (pythonCommand, error) {
+	for _, name := range []string{"python3", "python"} {
+		if executable, err := exec.LookPath(name); err == nil {
+			return pythonCommand{executable: executable}, nil
+		}
+	}
+	if executable, err := exec.LookPath("py"); err == nil {
+		return pythonCommand{executable: executable, args: []string{"-3"}}, nil
+	}
+	return pythonCommand{}, fmt.Errorf("cannot install gallery-dl: Python 3 is not available in PATH")
+}
+
+func locateInstalledGalleryDL(ctx context.Context, python pythonCommand) (string, error) {
+	if executable, err := exec.LookPath("gallery-dl"); err == nil {
+		return executable, nil
+	}
+
+	args := append(append([]string{}, python.args...), "-m", "site", "--user-base")
+	output, err := exec.CommandContext(ctx, python.executable, args...).Output()
+	if err != nil {
+		return "", fmt.Errorf("locate gallery-dl user installation: %w", err)
+	}
+
+	scriptsDir := "bin"
+	executableName := "gallery-dl"
+	if runtime.GOOS == "windows" {
+		scriptsDir = "Scripts"
+		executableName += ".exe"
+	}
+	executable := filepath.Join(strings.TrimSpace(string(output)), scriptsDir, executableName)
+	info, err := os.Stat(executable)
+	if err != nil {
+		return "", fmt.Errorf("locate installed gallery-dl command at %q: %w", executable, err)
+	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("installed gallery-dl command %q is not a regular file", executable)
+	}
+	return executable, nil
+}
+
+func setGalleryDLPath(executable string) {
+	galleryDLPathMu.Lock()
+	galleryDLPath = executable
+	galleryDLPathMu.Unlock()
+}
+
+func startGalleryDLUpdateChecker(ctx context.Context) {
+	go func() {
+		ticker := time.NewTicker(galleryDLUpdateInterval)
+		defer ticker.Stop()
+
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				output, err := executeGalleryDLCommand(ctx, "--update")
+				if err != nil {
+					log.Printf("gallery-dl update failed: %v: %s", err, strings.TrimSpace(string(output)))
+					continue
+				}
+				log.Printf("gallery-dl update check completed: %s", strings.TrimSpace(string(output)))
+			}
+		}
+	}()
+}

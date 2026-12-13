@@ -81,6 +81,11 @@ func run() error {
 		return fmt.Errorf("install JavaScript runtime for yt-dlp: %w", err)
 	}
 
+	if err := ensureGalleryDL(context.Background()); err != nil {
+		return fmt.Errorf("ensure gallery-dl is installed: %w", err)
+	}
+	startGalleryDLUpdateChecker(context.Background())
+
 	log.Printf("サーバーを起動します: %v", config.BindPort)
 	return router.Run(config.BindPort)
 }

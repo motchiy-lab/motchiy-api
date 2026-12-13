@@ -46,6 +46,9 @@ jobs:
       - name: Run static analysis
         run: go vet ./...
 
+      - name: Run gallery-dl endpoint tests
+        run: go test ./... -run '^TestGalleryDL'
+
       - name: Run tests
         run: go test ./...
 

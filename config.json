@@ -1,5 +1,4 @@
 {
-  "bind_port": "localhost:11000",
   "trusted_proxy_cidrs": [
     "173.245.48.0/20",
     "103.21.244.0/22",
@@ -40,6 +39,14 @@
     "/ytdlp/tasks/:id": {
       "requests": 120,
       "window_seconds": 60
+    },
+    "/gallery-dl/request": {
+      "requests": 6,
+      "windows_seconds": 60
+    },
+    "gallery-dl/tasks/:id": {
+      "requests": 120,
+      "windows_seconds": 60
     }
   },
   "task_cleanup_after_seconds": 720,

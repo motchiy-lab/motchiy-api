@@ -22,7 +22,7 @@ type application struct {
 }
 
 type Config struct {
-	BindPort                string                     `json:"bind_port"`
+	BindPort                string                     `json:"-"`
 	VideoFormats            []string                   `json:"video_formats"`
 	AudioFormats            []string                   `json:"audio_formats"`
 	ImageFormats            []string                   `json:"image_formats"`
@@ -50,6 +50,11 @@ func loadConfig() (Config, error) {
 	}
 	if err := config.validate(); err != nil {
 		return Config{}, err
+	}
+
+	config.BindPort = strings.TrimSpace(os.Getenv("BIND_PORT"))
+	if config.BindPort == "" {
+		config.BindPort = "localhost:11000"
 	}
 
 	config.CORSAllowedOrigin, err = normalizeCORSOrigins(os.Getenv("CORS_ALLOWED_ORIGIN"))
