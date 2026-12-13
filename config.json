@@ -42,11 +42,11 @@
     },
     "/gallery-dl/request": {
       "requests": 6,
-      "windows_seconds": 60
+      "window_seconds": 60
     },
-    "gallery-dl/tasks/:id": {
+    "/gallery-dl/tasks/:id": {
       "requests": 120,
-      "windows_seconds": 60
+      "window_seconds": 60
     }
   },
   "task_cleanup_after_seconds": 720,
