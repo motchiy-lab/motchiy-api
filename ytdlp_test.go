@@ -1,9 +1,45 @@
 package main
 
 import (
+	"context"
 	"net/url"
+	"slices"
 	"testing"
 )
+
+func TestYtdlpCommandCookieSource(t *testing.T) {
+	tests := []struct {
+		name          string
+		browser       string
+		wantArg       string
+		wantAbsentArg string
+	}{
+		{
+			name:          "cookies file by default",
+			wantArg:       "--cookies",
+			wantAbsentArg: "--cookies-from-browser",
+		},
+		{
+			name:          "browser cookies when configured",
+			browser:       "chrome",
+			wantArg:       "--cookies-from-browser",
+			wantAbsentArg: "--cookies",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv("YTDLP_COOKIES_FROM_BROWSER", test.browser)
+			args := newYtdlpCommand("test").SetExecutable("yt-dlp").BuildCommand(context.Background()).Args
+			if !slices.Contains(args, test.wantArg) {
+				t.Errorf("command args %q do not contain %q", args, test.wantArg)
+			}
+			if slices.Contains(args, test.wantAbsentArg) {
+				t.Errorf("command args %q unexpectedly contain %q", args, test.wantAbsentArg)
+			}
+		})
+	}
+}
 
 func TestBuildDownloadURL(t *testing.T) {
 	const taskID = "e91d5f30-7db4-4c1c-9224-04214781a199"

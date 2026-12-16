@@ -109,6 +109,8 @@ func setGalleryDLPath(executable string) {
 }
 
 func startGalleryDLUpdateChecker(ctx context.Context) {
+	updateGalleryDL(ctx)
+
 	go func() {
 		ticker := time.NewTicker(galleryDLUpdateInterval)
 		defer ticker.Stop()
@@ -118,13 +120,20 @@ func startGalleryDLUpdateChecker(ctx context.Context) {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				output, err := executeGalleryDLCommand(ctx, "--update")
-				if err != nil {
-					log.Printf("gallery-dl update failed: %v: %s", err, strings.TrimSpace(string(output)))
-					continue
-				}
-				log.Printf("gallery-dl update check completed: %s", strings.TrimSpace(string(output)))
+				updateGalleryDL(ctx)
 			}
 		}
 	}()
+}
+
+func updateGalleryDL(ctx context.Context) {
+	updateCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+
+	output, err := executeGalleryDLCommand(updateCtx, "--update")
+	if err != nil {
+		log.Printf("gallery-dl update failed: %v: %s", err, strings.TrimSpace(string(output)))
+		return
+	}
+	log.Printf("gallery-dl update check completed: %s", strings.TrimSpace(string(output)))
 }

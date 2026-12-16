@@ -76,8 +76,10 @@ func run() error {
 	}
 
 	// yt-dlpで必要なバイナリをインストール・アップデート
-	ytdlp.MustInstall(context.TODO(), nil)
-	if _, err := ytdlp.InstallBun(context.TODO(), nil); err != nil {
+	ctx := context.Background()
+	ytdlp.MustInstall(ctx, nil)
+	startYtdlpUpdateChecker(ctx)
+	if _, err := ytdlp.InstallBun(ctx, nil); err != nil {
 		return fmt.Errorf("install JavaScript runtime for yt-dlp: %w", err)
 	}
 

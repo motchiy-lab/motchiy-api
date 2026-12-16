@@ -12,10 +12,16 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/lrstanley/go-ytdlp"
 )
+
+const ytdlpUpdateInterval = 24 * time.Hour
+
+var ytdlpCommandMu sync.RWMutex
 
 type RequestForYtdlp struct {
 	VideoURL     string `json:"videoUrl" binding:"required"`
@@ -89,7 +95,6 @@ func runYtdlp(request *RequestForYtdlp, taskID string, extractAudio bool) (strin
 	dl := newYtdlpCommand(taskID).
 		Encoding("utf-8").
 		Output(filepath.Join(taskDir, "%(title)s.%(ext)s")).
-		Cookies("cookies.txt").
 		EmbedThumbnail().
 		EmbedMetadata().
 		ConvertThumbnails("jpg").
@@ -110,7 +115,7 @@ func runYtdlp(request *RequestForYtdlp, taskID string, extractAudio bool) (strin
 	}
 
 	result,
-		err := dl.Print("after_move:filepath").Run(context.TODO(), request.VideoURL)
+		err := runYtdlpCommand(context.TODO(), dl.Print("after_move:filepath"), request.VideoURL)
 	if err != nil {
 		return "", "", err
 	}
@@ -150,13 +155,15 @@ func downloadThumbnail(request *RequestForYtdlp, taskID string) (string, string,
 	}
 
 	_,
-		err := newYtdlpCommand(taskID).
-		Encoding("utf-8").
-		Output(filepath.Join(taskDir, "%(title)s.%(ext)s")).
-		Cookies("cookies.txt").
-		SkipDownload().
-		WriteThumbnail().
-		Run(context.TODO(), request.VideoURL)
+		err := runYtdlpCommand(
+		context.TODO(),
+		newYtdlpCommand(taskID).
+			Encoding("utf-8").
+			Output(filepath.Join(taskDir, "%(title)s.%(ext)s")).
+			SkipDownload().
+			WriteThumbnail(),
+		request.VideoURL,
+	)
 	if err != nil {
 		return "", "", err
 	}
@@ -269,13 +276,16 @@ func normalizeYouTubeURL(rawURL string) (string, bool, error) {
 
 func resolvePlaylistVideoURL(playlistURL string, taskID string) (string, error) {
 	result,
-		err := newYtdlpCommand(taskID).
-		FlatPlaylist().
-		PlaylistItems("1").
-		JsRuntimes("node").
-		RemoteComponents("ejs:github").
-		Print("id").
-		Run(context.Background(), playlistURL)
+		err := runYtdlpCommand(
+		context.Background(),
+		newYtdlpCommand(taskID).
+			FlatPlaylist().
+			PlaylistItems("1").
+			JsRuntimes("node").
+			RemoteComponents("ejs:github").
+			Print("id"),
+		playlistURL,
+	)
 	if err != nil {
 		return "", fmt.Errorf("resolve first video in playlist: %w", err)
 	}
@@ -295,11 +305,57 @@ func resolvePlaylistVideoURL(playlistURL string, taskID string) (string, error) 
 }
 
 func newYtdlpCommand(taskID string) *ytdlp.Command {
-	return ytdlp.New().
+	command := ytdlp.New().
 		NoJsRuntimes().
 		JsRuntimes("bun").
 		RemoteComponents("ejs:github").
 		LogFunc(ytdlpLogFunc(taskID))
+	if browser := strings.TrimSpace(os.Getenv("YTDLP_COOKIES_FROM_BROWSER")); browser != "" {
+		return command.CookiesFromBrowser(browser)
+	}
+	return command.Cookies("cookies.txt")
+}
+
+func runYtdlpCommand(ctx context.Context, command *ytdlp.Command, urls ...string) (*ytdlp.Result, error) {
+	ytdlpCommandMu.RLock()
+	defer ytdlpCommandMu.RUnlock()
+	return command.Run(ctx, urls...)
+}
+
+func startYtdlpUpdateChecker(ctx context.Context) {
+	updateYtdlp(ctx)
+
+	go func() {
+		ticker := time.NewTicker(ytdlpUpdateInterval)
+		defer ticker.Stop()
+
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				updateYtdlp(ctx)
+			}
+		}
+	}()
+}
+
+func updateYtdlp(ctx context.Context) {
+	ytdlpCommandMu.Lock()
+	defer ytdlpCommandMu.Unlock()
+
+	updateCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+
+	result, err := ytdlp.New().Update(updateCtx)
+	if err != nil {
+		log.Printf("yt-dlp update failed: %v", err)
+		if result != nil && strings.TrimSpace(result.Stderr) != "" {
+			log.Printf("yt-dlp update output: %s", strings.TrimSpace(result.Stderr))
+		}
+		return
+	}
+	log.Printf("yt-dlp update check completed: %s", strings.TrimSpace(result.Stdout))
 }
 
 func ytdlpLogFunc(taskID string) ytdlp.LogCallbackFunc {
