@@ -41,6 +41,52 @@ func TestYtdlpCommandCookieSource(t *testing.T) {
 	}
 }
 
+func TestYtdlpBunDownloadURL(t *testing.T) {
+	tests := []struct {
+		name string
+		os   string
+		arch string
+		musl bool
+		want string
+	}{
+		{
+			name: "windows amd64",
+			os:   "windows",
+			arch: "amd64",
+			want: "https://github.com/oven-sh/bun/releases/download/bun-v1.3.14/bun-windows-x64.zip",
+		},
+		{
+			name: "linux amd64 musl",
+			os:   "linux",
+			arch: "amd64",
+			musl: true,
+			want: "https://github.com/oven-sh/bun/releases/download/bun-v1.3.14/bun-linux-x64-musl.zip",
+		},
+		{
+			name: "darwin arm64",
+			os:   "darwin",
+			arch: "arm64",
+			want: "https://github.com/oven-sh/bun/releases/download/bun-v1.3.14/bun-darwin-aarch64.zip",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := ytdlpBunDownloadURL(test.os, test.arch, test.musl)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != test.want {
+				t.Errorf("ytdlpBunDownloadURL() = %q, want %q", got, test.want)
+			}
+		})
+	}
+
+	if _, err := ytdlpBunDownloadURL("unsupported", "arch", false); err == nil {
+		t.Fatal("ytdlpBunDownloadURL() succeeded for unsupported platform")
+	}
+}
+
 func TestBuildDownloadURL(t *testing.T) {
 	const taskID = "e91d5f30-7db4-4c1c-9224-04214781a199"
 

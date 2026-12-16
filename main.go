@@ -79,7 +79,7 @@ func run() error {
 	ctx := context.Background()
 	ytdlp.MustInstall(ctx, nil)
 	startYtdlpUpdateChecker(ctx)
-	if _, err := ytdlp.InstallBun(ctx, nil); err != nil {
+	if err := installSupportedYtdlpBun(ctx); err != nil {
 		return fmt.Errorf("install JavaScript runtime for yt-dlp: %w", err)
 	}
 

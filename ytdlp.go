@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -20,6 +21,7 @@ import (
 )
 
 const ytdlpUpdateInterval = 24 * time.Hour
+const supportedYtdlpBunVersion = "1.3.14"
 
 var ytdlpCommandMu sync.RWMutex
 
@@ -356,6 +358,95 @@ func updateYtdlp(ctx context.Context) {
 		return
 	}
 	log.Printf("yt-dlp update check completed: %s", strings.TrimSpace(result.Stdout))
+}
+
+func installSupportedYtdlpBun(ctx context.Context) error {
+	cacheDir, err := ytdlp.GetCacheDir()
+	if err != nil {
+		return fmt.Errorf("get yt-dlp cache directory: %w", err)
+	}
+
+	binaryName := "bun"
+	if runtime.GOOS == "windows" {
+		binaryName += ".exe"
+	}
+	cachedBinary := filepath.Join(cacheDir, binaryName)
+	if _, err := os.Stat(cachedBinary); err == nil {
+		output, versionErr := exec.CommandContext(ctx, cachedBinary, "--version").Output()
+		if versionErr == nil && strings.TrimSpace(string(output)) == supportedYtdlpBunVersion {
+			_, err := ytdlp.InstallBun(ctx, &ytdlp.InstallBunOptions{DisableSystem: true})
+			if err != nil {
+				return fmt.Errorf("resolve supported Bun runtime: %w", err)
+			}
+			return nil
+		}
+		if err := os.Remove(cachedBinary); err != nil {
+			return fmt.Errorf("remove unsupported cached Bun runtime: %w", err)
+		}
+	} else if !os.IsNotExist(err) {
+		return fmt.Errorf("inspect cached Bun runtime: %w", err)
+	}
+
+	downloadURL, err := ytdlpBunDownloadURL(runtime.GOOS, runtime.GOARCH, isMuslLinux())
+	if err != nil {
+		return err
+	}
+	resolved, err := ytdlp.InstallBun(ctx, &ytdlp.InstallBunOptions{
+		DisableSystem: true,
+		DownloadURL:   downloadURL,
+	})
+	if err != nil {
+		return fmt.Errorf("install Bun %s: %w", supportedYtdlpBunVersion, err)
+	}
+	if resolved.Version != supportedYtdlpBunVersion {
+		return fmt.Errorf("installed Bun version %q, want %q", resolved.Version, supportedYtdlpBunVersion)
+	}
+	log.Printf("installed Bun %s for yt-dlp", resolved.Version)
+	return nil
+}
+
+func ytdlpBunDownloadURL(goos, goarch string, musl bool) (string, error) {
+	var asset string
+	switch goos {
+	case "darwin":
+		switch goarch {
+		case "amd64":
+			asset = "bun-darwin-x64.zip"
+		case "arm64":
+			asset = "bun-darwin-aarch64.zip"
+		}
+	case "linux":
+		switch goarch {
+		case "amd64":
+			if musl {
+				asset = "bun-linux-x64-musl.zip"
+			} else {
+				asset = "bun-linux-x64.zip"
+			}
+		case "arm64":
+			asset = "bun-linux-aarch64.zip"
+		}
+	case "windows":
+		if goarch == "amd64" {
+			asset = "bun-windows-x64.zip"
+		}
+	}
+	if asset == "" {
+		return "", fmt.Errorf("no Bun %s download for %s/%s", supportedYtdlpBunVersion, goos, goarch)
+	}
+	return fmt.Sprintf(
+		"https://github.com/oven-sh/bun/releases/download/bun-v%s/%s",
+		supportedYtdlpBunVersion,
+		asset,
+	), nil
+}
+
+func isMuslLinux() bool {
+	if runtime.GOOS != "linux" {
+		return false
+	}
+	output, err := exec.Command("ldd", "/bin/ls").CombinedOutput()
+	return err == nil && strings.Contains(string(output), "musl")
 }
 
 func ytdlpLogFunc(taskID string) ytdlp.LogCallbackFunc {
