@@ -25,7 +25,7 @@
   ],
   "rate_limits": {
     "/health": {
-      "requests": 60,
+      "requests": 120,
       "window_seconds": 60
     },
     "/meow": {
