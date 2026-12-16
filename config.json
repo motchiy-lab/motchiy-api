@@ -24,7 +24,7 @@
     "2c0f:f248::/32"
   ],
   "rate_limits": {
-    "/hello": {
+    "/health": {
       "requests": 60,
       "window_seconds": 60
     },

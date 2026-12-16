@@ -28,8 +28,7 @@ func newRouter(app *application) (*gin.Engine, error) {
 	limiter := newPathRateLimiter()
 	router.Use(rateLimitMiddleware(app.config.RateLimits, proxyNetworks, limiter))
 
-	router.GET("/hello", app.sayHello)
-	router.GET("/health", app.health)
+	router.GET("/health", app.getHealth)
 	router.GET("/meow", app.sayMeow)
 
 	ytdlpGroup := router.Group("/ytdlp")
@@ -61,12 +60,6 @@ func newRouter(app *application) (*gin.Engine, error) {
 	return router, nil
 }
 
-func (app *application) sayHello(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{
-		"message": "hello world",
-	})
-}
-
 type catSound struct {
 	Language string `json:"language"`
 	Message  string `json:"message"`
@@ -93,7 +86,7 @@ func (app *application) sayMeow(c *gin.Context) {
 	})
 }
 
-func (app *application) health(c *gin.Context) {
+func (app *application) getHealth(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"status": "ok",
 	})
