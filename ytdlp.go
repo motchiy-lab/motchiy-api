@@ -26,7 +26,7 @@ const supportedYtdlpBunVersion = "1.3.14"
 var ytdlpCommandMu sync.RWMutex
 
 type RequestForYtdlp struct {
-	VideoURL     string `json:"videoUrl" binding:"required"`
+	VideoURL     string `json:"url" binding:"required"`
 	FileFormat   string `json:"fileFormat"`
 	VideoQuality string `json:"videoQuality"`
 	Platform     string `json:"platform"`
