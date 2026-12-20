@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -88,7 +89,7 @@ func TestGalleryDLRequestEndpoint(t *testing.T) {
 		if got, want := args[len(args)-1], "https://example.com/gallery/1"; got != want {
 			t.Errorf("gallery-dl URL = %q, want %q", got, want)
 		}
-		if !containsArgument(args, "--directory") {
+		if !slices.Contains(args, "--directory") {
 			t.Errorf("gallery-dl arguments = %q, expected an exact output directory", args)
 		}
 	case <-time.After(3 * time.Second):
@@ -118,13 +119,4 @@ func TestGalleryDLRequestEndpoint(t *testing.T) {
 	}
 	tasks.Delete(accepted.TaskID)
 	t.Fatal("gallery-dl task did not complete")
-}
-
-func containsArgument(args []string, want string) bool {
-	for _, arg := range args {
-		if arg == want {
-			return true
-		}
-	}
-	return false
 }
