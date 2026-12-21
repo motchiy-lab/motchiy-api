@@ -76,21 +76,31 @@ func run() error {
 		return err
 	}
 
-	// yt-dlpで必要なバイナリをインストール・アップデート
+	setupYtdlp()
+	setupGalleryDL()
+
+	log.Printf("サーバーを起動します: %v", config.BindPort)
+	return router.Run(config.BindPort)
+}
+
+// yt-dlpで必要なバイナリをインストール・アップデート
+func setupYtdlp() error {
 	ctx := context.Background()
 	ytdlp.MustInstall(ctx, nil)
 	startYtdlpUpdateChecker(ctx)
 	if err := installSupportedYtdlpBun(ctx); err != nil {
 		return fmt.Errorf("install JavaScript runtime for yt-dlp: %w", err)
 	}
+	return nil
+}
 
+// Gallery-DL をアップデート
+func setupGalleryDL() error {
 	if err := ensureGalleryDL(context.Background()); err != nil {
 		return fmt.Errorf("ensure gallery-dl is installed: %w", err)
 	}
 	startGalleryDLUpdateChecker(context.Background())
-
-	log.Printf("サーバーを起動します: %v", config.BindPort)
-	return router.Run(config.BindPort)
+	return nil
 }
 
 // setupLogger は日付単位でログファイルを切り替えるライターを生成する。
