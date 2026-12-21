@@ -102,7 +102,7 @@ func downloadGalleryFiles(request *RequestForGalleryDL, taskID string) ([]string
 
 	output, err := executeGalleryDLCommand(context.Background(),
 		"--directory", taskDir,
-		"--",
+		"--verbose",
 		request.URL,
 	)
 	if err != nil {
