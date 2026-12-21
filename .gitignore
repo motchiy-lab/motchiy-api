@@ -6,3 +6,4 @@ motchiy-api.exe
 logs/
 test/
 cookies.txt
+venv/
