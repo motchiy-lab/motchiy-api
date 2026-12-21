@@ -24,14 +24,11 @@ type pythonCommand struct {
 // galleryDLPath と galleryDL実行関数はgallery-dlのローカルパスと実行方法を共有する。
 var (
 	galleryDLPathMu         sync.RWMutex
-	galleryDLPath           string
+	galleryDLPath           = strings.TrimSpace(os.Getenv("GALLERY_DL_PATH"))
 	executeGalleryDLCommand = func(ctx context.Context, args ...string) ([]byte, error) {
 		galleryDLPathMu.RLock()
 		executable := galleryDLPath
 		galleryDLPathMu.RUnlock()
-		if executable == "" {
-			executable = "gallery-dl"
-		}
 		return exec.CommandContext(ctx, executable, args...).CombinedOutput()
 	}
 )
