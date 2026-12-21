@@ -77,7 +77,10 @@ func run() error {
 	}
 
 	setupYtdlp()
-	setupGalleryDL()
+
+	if !offline_mode {
+		setupGalleryDL()
+	}
 
 	log.Printf("サーバーを起動します: %v", config.BindPort)
 	return router.Run(config.BindPort)

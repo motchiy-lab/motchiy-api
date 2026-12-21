@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/joho/godotenv"
@@ -147,7 +148,10 @@ func containsFormat(formats []string, format string) bool {
 }
 
 // download_dir はダウンロードファイルを保存する共通の作業ディレクトリを保持する。
-var download_dir string
+var (
+	download_dir string
+	offline_mode bool
+)
 
 // loadEnv は.envと必須のダウンロードディレクトリ設定を読み込む。
 func loadEnv() error {
@@ -164,6 +168,13 @@ func loadEnv() error {
 	if filepath.VolumeName(download_dir) != "" && !filepath.IsAbs(download_dir) {
 		return fmt.Errorf("DOWNLOAD_DIR must be an absolute path when using a drive letter; use single quotes around Windows paths in .env")
 	}
+
+	// オフラインモード
+	offline_mode, err = strconv.ParseBool((os.Getenv("OFFLINE_MODE")))
+	if err != nil {
+		return fmt.Errorf("オフラインモードの読み取りに失敗しました")
+	}
+	fmt.Println("オフラインモード：", offline_mode)
 
 	return nil
 }
