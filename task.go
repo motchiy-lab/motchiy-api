@@ -12,14 +12,17 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// tasks はタスクIDから現在の処理状態を参照する並行安全な共有ストアを保持する。
 var tasks sync.Map
 
+// TaskStatus は非同期ダウンロードタスクの状態と完了後のURLを保持する。
 type TaskStatus struct {
 	Status      string `json:"status"`
 	Message     string `json:"message"`
 	DownloadURL string `json:"download_url,omitempty"`
 }
 
+// finishTask はタスク状態を更新し、期限経過後に作業ディレクトリを削除する。
 func finishTask(taskID string, status TaskStatus, cleanupAfter time.Duration) {
 	tasks.Store(taskID, status)
 	time.AfterFunc(cleanupAfter, func() {
@@ -32,6 +35,7 @@ func finishTask(taskID string, status TaskStatus, cleanupAfter time.Duration) {
 	})
 }
 
+// getTaskStatus はタスクIDに対応する処理状態を返す。
 func (app *application) getTaskStatus(c *gin.Context) {
 	taskID := c.Param("id")
 	status, ok := tasks.Load(taskID)
@@ -43,10 +47,12 @@ func (app *application) getTaskStatus(c *gin.Context) {
 	c.JSON(http.StatusOK, status)
 }
 
+// buildDownloadURL はyt-dlpタスクのダウンロードURLを生成する。
 func buildDownloadURL(taskID string) string {
 	return buildDownloadURLForService(taskID, "ytdlp")
 }
 
+// buildDownloadURLForService は指定サービスのダウンロードURLを生成する。
 func buildDownloadURLForService(taskID, service string) string {
 	return (&url.URL{
 		Scheme: "https",

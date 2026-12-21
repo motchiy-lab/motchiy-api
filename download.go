@@ -15,6 +15,7 @@ import (
 	"github.com/lrstanley/go-ytdlp"
 )
 
+// startDownloadTask は形式を検証し、バックグラウンドでダウンロードタスクを開始する。
 func (app *application) startDownloadTask(
 	c *gin.Context,
 	responseRequest any,
@@ -59,6 +60,7 @@ func (app *application) startDownloadTask(
 	})
 }
 
+// normalizeMediaFormat は形式名を既定値・小文字・拡張子なしの形に正規化する。
 func normalizeMediaFormat(fileFormat, defaultFormat string) string {
 	fileFormat = strings.TrimSpace(fileFormat)
 	if fileFormat == "" {
@@ -67,6 +69,7 @@ func normalizeMediaFormat(fileFormat, defaultFormat string) string {
 	return strings.ToLower(strings.TrimPrefix(fileFormat, "."))
 }
 
+// verifyAudioStream はダウンロード済み動画に音声ストリームが含まれるか確認する。
 func verifyAudioStream(ctx context.Context, filename string) error {
 	ffprobe, err := ytdlp.InstallFFprobe(ctx, nil)
 	if err != nil {
@@ -92,6 +95,7 @@ func verifyAudioStream(ctx context.Context, filename string) error {
 	return nil
 }
 
+// hasAudioStream はffprobeの出力にストリーム情報が含まれるか判定する。
 func hasAudioStream(output string) bool {
 	return strings.TrimSpace(output) != ""
 }

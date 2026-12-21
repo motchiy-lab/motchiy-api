@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// newRouter は設定検証とルート・ミドルウェア登録を行いHTTPルーターを構築する。
 func newRouter(app *application) (*gin.Engine, error) {
 	if err := app.config.validate(); err != nil {
 		return nil, err
@@ -60,11 +61,13 @@ func newRouter(app *application) (*gin.Engine, error) {
 	return router, nil
 }
 
+// catSound は応答する猫の鳴き声とその言語を保持する。
 type catSound struct {
 	Language string `json:"language"`
 	Message  string `json:"message"`
 }
 
+// catSounds は /meow がランダムに選択する多言語の鳴き声一覧を保持する。
 var catSounds = []catSound{
 	{Language: "ja", Message: "にゃー"},
 	{Language: "en", Message: "meow"},
@@ -77,6 +80,7 @@ var catSounds = []catSound{
 	{Language: "ru", Message: "мяу"},
 }
 
+// sayMeow はランダムに選んだ鳴き声をJSONで返す。
 func (app *application) sayMeow(c *gin.Context) {
 	selected := catSounds[rand.IntN(len(catSounds))]
 
@@ -86,6 +90,7 @@ func (app *application) sayMeow(c *gin.Context) {
 	})
 }
 
+// getHealth はサーバーがリクエストに応答可能か示すヘルス情報を返す。
 func (app *application) getHealth(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"status": "ok",

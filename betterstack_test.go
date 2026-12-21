@@ -7,6 +7,7 @@ import (
 	"testing"
 )
 
+// TestBetterStackLogWriter はBetter Stackへの通常ログと監査ログ送信を検証する。
 func TestBetterStackLogWriter(t *testing.T) {
 	var gotAuthorization string
 
@@ -43,6 +44,7 @@ func TestBetterStackLogWriter(t *testing.T) {
 	}
 }
 
+// TestBetterStackLogWriterDisabledWithoutToken はトークン未設定時の送信無効化を検証する。
 func TestBetterStackLogWriterDisabledWithoutToken(t *testing.T) {
 	t.Setenv("BETTERSTACK_SOURCE_TOKEN", "")
 	t.Setenv("BETTERSTACK_LOGS_ENDPOINT", "")

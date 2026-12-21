@@ -2,6 +2,7 @@ package main
 
 import "testing"
 
+// TestLoadConfigBindPort は環境変数と既定値のバインドポート設定を検証する。
 func TestLoadConfigBindPort(t *testing.T) {
 	t.Setenv("CORS_ALLOWED_ORIGIN", "")
 

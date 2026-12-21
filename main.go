@@ -22,6 +22,7 @@ func main() {
 	}
 }
 
+// run は環境設定、ログ、ダウンローダー、HTTPルーターを初期化してサーバーを起動する。
 func run() error {
 	if err := loadEnv(); err != nil {
 		return err
@@ -92,14 +93,17 @@ func run() error {
 	return router.Run(config.BindPort)
 }
 
+// setupLogger は日付単位でログファイルを切り替えるライターを生成する。
 func setupLogger() (*dailyLogWriter, error) {
 	return newDailyLogWriter("logs", time.Now)
 }
 
+// setupDownloadAuditLogger はダウンロード履歴用の監査ログライターを生成する。
 func setupDownloadAuditLogger(betterStackLog *betterStackLogWriter) (*downloadAuditLogger, error) {
 	return newDownloadAuditLogger(filepath.Join("logs", "ytdlp.log"), betterStackLog)
 }
 
+// dailyLogWriter は日付が変わると書き込み先のログファイルを切り替える。
 type dailyLogWriter struct {
 	mu   sync.Mutex
 	dir  string
@@ -108,6 +112,7 @@ type dailyLogWriter struct {
 	file *os.File
 }
 
+// newDailyLogWriter は指定ディレクトリに日付ベースのログライターを初期化する。
 func newDailyLogWriter(dir string, now func() time.Time) (*dailyLogWriter, error) {
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return nil, err
@@ -120,6 +125,7 @@ func newDailyLogWriter(dir string, now func() time.Time) (*dailyLogWriter, error
 	return writer, nil
 }
 
+// Write は現在の日付に合ったログファイルへデータを書き込む。
 func (writer *dailyLogWriter) Write(data []byte) (int, error) {
 	writer.mu.Lock()
 	defer writer.mu.Unlock()
@@ -130,6 +136,7 @@ func (writer *dailyLogWriter) Write(data []byte) (int, error) {
 	return writer.file.Write(data)
 }
 
+// rotate は対象の日付に対応するログファイルへ切り替える。
 func (writer *dailyLogWriter) rotate(now time.Time) error {
 	date := now.Format("2006-01-02")
 	if date == writer.date {
@@ -151,6 +158,7 @@ func (writer *dailyLogWriter) rotate(now time.Time) error {
 	return nil
 }
 
+// Close は現在開いているログファイルを閉じる。
 func (writer *dailyLogWriter) Close() error {
 	writer.mu.Lock()
 	defer writer.mu.Unlock()

@@ -14,6 +14,7 @@ import (
 	"time"
 )
 
+// TestGalleryDLRequestEndpoint はgallery-dlリクエストとタスク作成を検証する。
 func TestGalleryDLRequestEndpoint(t *testing.T) {
 	originalDownloadDir := download_dir
 	download_dir = t.TempDir()

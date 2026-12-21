@@ -12,11 +12,13 @@ import (
 
 const defaultBetterStackLogsEndpoint = "https://in.logs.betterstack.com/"
 
+// betterStackLogWriter はBetter Stackへの構造化ログと監査ログ送信を担当する。
 type betterStackLogWriter struct {
 	handler *slogbetterstack.BetterstackHandler
 	logger  *slog.Logger
 }
 
+// newBetterStackLogWriterFromEnv は環境変数からBetter Stackログライターを生成する。
 func newBetterStackLogWriterFromEnv() (*betterStackLogWriter, error) {
 	sourceToken := strings.TrimSpace(os.Getenv("BETTERSTACK_SOURCE_TOKEN"))
 	if sourceToken == "" {
@@ -44,6 +46,7 @@ func newBetterStackLogWriterFromEnv() (*betterStackLogWriter, error) {
 	}, nil
 }
 
+// Write は標準ログ文字列をBetter Stackへ送信する。
 func (writer *betterStackLogWriter) Write(data []byte) (int, error) {
 	message := strings.TrimSpace(string(data))
 	if message == "" {
@@ -53,6 +56,7 @@ func (writer *betterStackLogWriter) Write(data []byte) (int, error) {
 	return len(data), nil
 }
 
+// writeJSON は監査ログのJSONペイロードを構造化ログ属性へ変換して送信する。
 func (writer *betterStackLogWriter) writeJSON(data []byte) error {
 	var payload map[string]any
 	if err := json.Unmarshal(data, &payload); err != nil {
@@ -66,6 +70,7 @@ func (writer *betterStackLogWriter) writeJSON(data []byte) error {
 	return nil
 }
 
+// Close はBetter Stackハンドラーを閉じる。
 func (writer *betterStackLogWriter) Close() error {
 	return writer.handler.Close()
 }

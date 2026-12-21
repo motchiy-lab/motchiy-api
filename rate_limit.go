@@ -13,21 +13,26 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// rateLimitWindow は固定時間枠の開始・終了時刻と使用済みリクエスト数を保持する。
 type rateLimitWindow struct {
 	start     time.Time
 	expiresAt time.Time
 	count     int
 }
 
+// pathRateLimiter はルートとクライアント単位のレート制限状態を管理する。
 type pathRateLimiter struct {
 	mu      sync.Mutex
 	windows map[string]rateLimitWindow
 	cleanAt time.Time
 }
 
+// newPathRateLimiter はレート制限状態を保持するインスタンスを生成する。
 func newPathRateLimiter() *pathRateLimiter {
 	return &pathRateLimiter{windows: make(map[string]rateLimitWindow)}
 }
+
+// allow は指定リクエストが制限枠内で許可されるか判定する。
 func (limiter *pathRateLimiter) allow(path, clientIP string, config RateLimitConfig, now time.Time) (bool, int, int) {
 	window := time.Duration(config.WindowSeconds) * time.Second
 	windowStart := now.Truncate(window)
@@ -61,6 +66,7 @@ func (limiter *pathRateLimiter) allow(path, clientIP string, config RateLimitCon
 	return true, config.Requests - entry.count, 0
 }
 
+// rateLimitMiddleware はルート設定に基づいてレート制限ヘッダーと拒否応答を適用する。
 func rateLimitMiddleware(limits map[string]RateLimitConfig, trustedProxies []*net.IPNet, limiter *pathRateLimiter) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		path := c.FullPath()
@@ -84,6 +90,7 @@ func rateLimitMiddleware(limits map[string]RateLimitConfig, trustedProxies []*ne
 	}
 }
 
+// requestClientIP は信頼済みプロキシ経由の場合にクライアント送信元IPを解決する。
 func requestClientIP(c *gin.Context, trustedProxies []*net.IPNet) string {
 	remoteAddr := c.Request.RemoteAddr
 	if host, _, err := net.SplitHostPort(remoteAddr); err == nil {
@@ -98,6 +105,7 @@ func requestClientIP(c *gin.Context, trustedProxies []*net.IPNet) string {
 	return c.ClientIP()
 }
 
+// isTrustedProxy はIPが設定済みの信頼済みプロキシネットワーク内か判定する。
 func isTrustedProxy(ip net.IP, trustedProxies []*net.IPNet) bool {
 	for _, network := range trustedProxies {
 		if network.Contains(ip) {
@@ -107,6 +115,7 @@ func isTrustedProxy(ip net.IP, trustedProxies []*net.IPNet) bool {
 	return false
 }
 
+// corsMiddleware は許可オリジンに対してCORSヘッダーとプリフライト応答を適用する。
 func corsMiddleware(allowedOrigins []string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		origin := c.GetHeader("Origin")
@@ -143,6 +152,7 @@ func corsMiddleware(allowedOrigins []string) gin.HandlerFunc {
 	}
 }
 
+// containsOrigin はオリジンが許可一覧に含まれるか判定する。
 func containsOrigin(origins []string, origin string) bool {
 	if slices.Contains(origins, origin) {
 		return true

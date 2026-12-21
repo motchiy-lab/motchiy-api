@@ -23,8 +23,10 @@ import (
 const ytdlpUpdateInterval = 24 * time.Hour
 const supportedYtdlpBunVersion = "1.3.14"
 
+// ytdlpCommandMu はyt-dlpコマンドの実行と更新が競合しないよう直列化する。
 var ytdlpCommandMu sync.RWMutex
 
+// RequestForYtdlp はyt-dlpダウンロードAPIのリクエストを保持する。
 type RequestForYtdlp struct {
 	VideoURL     string `json:"url" binding:"required"`
 	FileFormat   string `json:"fileFormat"`
@@ -32,6 +34,7 @@ type RequestForYtdlp struct {
 	Platform     string `json:"platform"`
 }
 
+// downloadWithYtdlp はyt-dlpリクエストを正規化し、非同期ダウンロードを開始する。
 func (app *application) downloadWithYtdlp(c *gin.Context) {
 	var request RequestForYtdlp
 	if err := c.ShouldBindJSON(&request); err != nil {
@@ -70,6 +73,7 @@ func (app *application) downloadWithYtdlp(c *gin.Context) {
 	})
 }
 
+// normalizeDownloadRequest は形式・画質・プラットフォームとYouTube URLを正規化する。
 func normalizeDownloadRequest(request *RequestForYtdlp) (bool, error) {
 	request.FileFormat = normalizeMediaFormat(request.FileFormat, "mp4")
 	if request.VideoQuality == "" {
@@ -88,6 +92,7 @@ func normalizeDownloadRequest(request *RequestForYtdlp) (bool, error) {
 	return isPlaylist, nil
 }
 
+// runYtdlp は動画または音声をダウンロードし、ダウンロードURLとタイトルを返す。
 func runYtdlp(request *RequestForYtdlp, taskID string, extractAudio bool) (string, string, error) {
 	taskDir := filepath.Join(download_dir, taskID)
 	if err := os.MkdirAll(taskDir, 0755); err != nil {
@@ -150,6 +155,7 @@ func runYtdlp(request *RequestForYtdlp, taskID string, extractAudio bool) (strin
 		nil
 }
 
+// downloadThumbnail は動画または音声リクエストからサムネイルを取得・変換する。
 func downloadThumbnail(request *RequestForYtdlp, taskID string) (string, string, error) {
 	taskDir := filepath.Join(download_dir, taskID)
 	if err := os.MkdirAll(taskDir, 0755); err != nil {
@@ -223,8 +229,10 @@ func downloadThumbnail(request *RequestForYtdlp, taskID string) (string, string,
 		nil
 }
 
+// youtubeVideoIDPattern は有効なYouTube動画IDの形式を表す。
 var youtubeVideoIDPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{11}$`)
 
+// normalizeYouTubeURL はYouTube URLを標準形式へ正規化し、プレイリストか判定する。
 func normalizeYouTubeURL(rawURL string) (string, bool, error) {
 	rawURL = strings.TrimSpace(rawURL)
 	if rawURL == "" {
@@ -276,6 +284,7 @@ func normalizeYouTubeURL(rawURL string) (string, bool, error) {
 	return "https://www.youtube.com/playlist?" + queryValues.Encode(), true, nil
 }
 
+// resolvePlaylistVideoURL はプレイリストの先頭動画URLを解決する。
 func resolvePlaylistVideoURL(playlistURL string, taskID string) (string, error) {
 	result,
 		err := runYtdlpCommand(
@@ -306,6 +315,7 @@ func resolvePlaylistVideoURL(playlistURL string, taskID string) (string, error) 
 		fmt.Errorf("playlist does not contain a resolvable video")
 }
 
+// newYtdlpCommand はタスク固有のログとブラウザーCookie設定を持つyt-dlpコマンドを作る。
 func newYtdlpCommand(taskID string) *ytdlp.Command {
 	command := ytdlp.New().
 		NoJsRuntimes().
@@ -318,12 +328,14 @@ func newYtdlpCommand(taskID string) *ytdlp.Command {
 	return command.Cookies("cookies.txt")
 }
 
+// runYtdlpCommand はyt-dlpコマンドを直列化して実行する。
 func runYtdlpCommand(ctx context.Context, command *ytdlp.Command, urls ...string) (*ytdlp.Result, error) {
 	ytdlpCommandMu.RLock()
 	defer ytdlpCommandMu.RUnlock()
 	return command.Run(ctx, urls...)
 }
 
+// startYtdlpUpdateChecker は初回更新確認後、yt-dlpの定期更新を開始する。
 func startYtdlpUpdateChecker(ctx context.Context) {
 	updateYtdlp(ctx)
 
@@ -342,6 +354,7 @@ func startYtdlpUpdateChecker(ctx context.Context) {
 	}()
 }
 
+// updateYtdlp はyt-dlp本体の更新を実行する。
 func updateYtdlp(ctx context.Context) {
 	ytdlpCommandMu.Lock()
 	defer ytdlpCommandMu.Unlock()
@@ -360,6 +373,7 @@ func updateYtdlp(ctx context.Context) {
 	log.Printf("yt-dlp update check completed: %s", strings.TrimSpace(result.Stdout))
 }
 
+// installSupportedYtdlpBun はyt-dlp向けに互換性確認済みのBunランタイムを準備する。
 func installSupportedYtdlpBun(ctx context.Context) error {
 	cacheDir, err := ytdlp.GetCacheDir()
 	if err != nil {
@@ -405,6 +419,7 @@ func installSupportedYtdlpBun(ctx context.Context) error {
 	return nil
 }
 
+// ytdlpBunDownloadURL は実行環境に対応したBun配布アーカイブのURLを返す。
 func ytdlpBunDownloadURL(goos, goarch string, musl bool) (string, error) {
 	var asset string
 	switch goos {
@@ -441,6 +456,7 @@ func ytdlpBunDownloadURL(goos, goarch string, musl bool) (string, error) {
 	), nil
 }
 
+// isMuslLinux は実行環境がmusl版Linuxか判定する。
 func isMuslLinux() bool {
 	if runtime.GOOS != "linux" {
 		return false
@@ -449,6 +465,7 @@ func isMuslLinux() bool {
 	return err == nil && strings.Contains(string(output), "musl")
 }
 
+// ytdlpLogFunc はyt-dlpのログ出ラインをタスクID付きでアプリケーションログへ転送する。
 func ytdlpLogFunc(taskID string) ytdlp.LogCallbackFunc {
 	return func(entry *ytdlp.ResultLog) {
 		log.Printf("[yt-dlp task=%s %s] %s", taskID, entry.Pipe, strings.TrimSpace(entry.Line))

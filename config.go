@@ -15,12 +15,14 @@ import (
 
 const downloadHost = "dl.motchiy.com"
 
+// application は設定とプロキシ・監査情報を共有するアプリケーション依存オブジェクトを保持する。
 type application struct {
 	config               Config
 	trustedProxyNetworks []*net.IPNet
 	downloadAudit        *downloadAuditLogger
 }
 
+// Config はサーバーのバインド先とダウンロード・レート制限・CORSの設定を保持する。
 type Config struct {
 	BindPort                string                     `json:"-"`
 	VideoFormats            []string                   `json:"video_formats"`
@@ -32,11 +34,13 @@ type Config struct {
 	CORSAllowedOrigin       []string                   `json:"-"`
 }
 
+// RateLimitConfig は1つのルートに適用するリクエスト上限と時間枠を保持する。
 type RateLimitConfig struct {
 	Requests      int `json:"requests"`
 	WindowSeconds int `json:"window_seconds"`
 }
 
+// loadConfig はconfig.jsonと環境変数からアプリケーション設定を読み込む。
 func loadConfig() (Config, error) {
 	file, err := os.Open("./config.json")
 	if err != nil {
@@ -65,6 +69,7 @@ func loadConfig() (Config, error) {
 	return config, nil
 }
 
+// validate は設定値が処理に必要な範囲内か検証する。
 func (config Config) validate() error {
 	if config.TaskCleanupAfterSeconds < 1 {
 		return fmt.Errorf("task_cleanup_after_seconds must be greater than 0")
@@ -88,6 +93,7 @@ func (config Config) validate() error {
 	return nil
 }
 
+// normalizeCORSOrigins は環境変数の許可オリジン一覧を正規化する。
 func normalizeCORSOrigins(origins string) ([]string, error) {
 	origins = strings.TrimSpace(origins)
 	if origins == "" {
@@ -115,18 +121,22 @@ func normalizeCORSOrigins(origins string) ([]string, error) {
 	return allowedOrigins, nil
 }
 
+// supportsFormat は指定形式が動画・音声・画像のいずれかで許可されているか判定する。
 func (config Config) supportsFormat(format string) bool {
 	return containsFormat(config.VideoFormats, format) || containsFormat(config.AudioFormats, format) || containsFormat(config.ImageFormats, format)
 }
 
+// isAudioFormat は指定形式が音声フォーマットとして許可されているか判定する。
 func (config Config) isAudioFormat(format string) bool {
 	return containsFormat(config.AudioFormats, format)
 }
 
+// isImageFormat は指定形式が画像フォーマットとして許可されているか判定する。
 func (config Config) isImageFormat(format string) bool {
 	return containsFormat(config.ImageFormats, format)
 }
 
+// containsFormat は形式一覧に指定形式が含まれるか大文字小文字を無視して判定する。
 func containsFormat(formats []string, format string) bool {
 	for _, supportedFormat := range formats {
 		if strings.EqualFold(strings.TrimSpace(supportedFormat), format) {
@@ -136,8 +146,10 @@ func containsFormat(formats []string, format string) bool {
 	return false
 }
 
+// download_dir はダウンロードファイルを保存する共通の作業ディレクトリを保持する。
 var download_dir string
 
+// loadEnv は.envと必須のダウンロードディレクトリ設定を読み込む。
 func loadEnv() error {
 	err := godotenv.Load()
 	if err != nil && !errors.Is(err, os.ErrNotExist) {

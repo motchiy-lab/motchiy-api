@@ -7,6 +7,7 @@ import (
 	"testing"
 )
 
+// TestYtdlpCommandCookieSource はCookie取得元の優先順位を検証する。
 func TestYtdlpCommandCookieSource(t *testing.T) {
 	tests := []struct {
 		name          string
@@ -41,6 +42,7 @@ func TestYtdlpCommandCookieSource(t *testing.T) {
 	}
 }
 
+// TestYtdlpBunDownloadURL は各OS・アーキテクチャのBun配布URLを検証する。
 func TestYtdlpBunDownloadURL(t *testing.T) {
 	tests := []struct {
 		name string
@@ -87,6 +89,7 @@ func TestYtdlpBunDownloadURL(t *testing.T) {
 	}
 }
 
+// TestBuildDownloadURL はyt-dlpのダウンロードURLを検証する。
 func TestBuildDownloadURL(t *testing.T) {
 	const taskID = "e91d5f30-7db4-4c1c-9224-04214781a199"
 
@@ -107,6 +110,7 @@ func TestBuildDownloadURL(t *testing.T) {
 	}
 }
 
+// TestBuildDownloadURLForService はサービス別のダウンロードURLを検証する。
 func TestBuildDownloadURLForService(t *testing.T) {
 	const taskID = "e91d5f30-7db4-4c1c-9224-04214781a199"
 
@@ -122,6 +126,7 @@ func TestBuildDownloadURLForService(t *testing.T) {
 	}
 }
 
+// TestHasAudioStream はffprobe出力から音声ストリームの有無を判定する。
 func TestHasAudioStream(t *testing.T) {
 	tests := []struct {
 		name   string

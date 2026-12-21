@@ -15,11 +15,13 @@ import (
 
 const galleryDLUpdateInterval = 24 * time.Hour
 
+// pythonCommand はgallery-dlのインストールと更新に使うPython実行コマンドを保持する。
 type pythonCommand struct {
 	executable string
 	args       []string
 }
 
+// galleryDLPath と galleryDL実行関数はgallery-dlのローカルパスと実行方法を共有する。
 var (
 	galleryDLPathMu         sync.RWMutex
 	galleryDLPath           string
@@ -34,6 +36,7 @@ var (
 	}
 )
 
+// ensureGalleryDL はgallery-dlが利用可能か確認し、必要ならインストールする。
 func ensureGalleryDL(ctx context.Context) error {
 	if executable, err := exec.LookPath("gallery-dl"); err == nil {
 		setGalleryDLPath(executable)
@@ -42,6 +45,7 @@ func ensureGalleryDL(ctx context.Context) error {
 	return installGalleryDL(ctx)
 }
 
+// installGalleryDL はPythonのpip経由でgallery-dlをインストールまたは更新する。
 func installGalleryDL(ctx context.Context) error {
 	python, err := findPythonCommand()
 	if err != nil {
@@ -62,6 +66,7 @@ func installGalleryDL(ctx context.Context) error {
 	return nil
 }
 
+// findPythonCommand は利用可能なPythonコマンドを優先順で検索する。
 func findPythonCommand() (pythonCommand, error) {
 	for _, name := range []string{"python3", "python"} {
 		if executable, err := exec.LookPath(name); err == nil {
@@ -74,6 +79,7 @@ func findPythonCommand() (pythonCommand, error) {
 	return pythonCommand{}, fmt.Errorf("cannot install gallery-dl: Python 3 is not available in PATH")
 }
 
+// locateInstalledGalleryDL はユーザーインストール先からgallery-dl実行ファイルを特定する。
 func locateInstalledGalleryDL(ctx context.Context, python pythonCommand) (string, error) {
 	if executable, err := exec.LookPath("gallery-dl"); err == nil {
 		return executable, nil
@@ -102,12 +108,14 @@ func locateInstalledGalleryDL(ctx context.Context, python pythonCommand) (string
 	return executable, nil
 }
 
+// setGalleryDLPath はgallery-dlの実行パスを並行アクセス安全に更新する。
 func setGalleryDLPath(executable string) {
 	galleryDLPathMu.Lock()
 	galleryDLPath = executable
 	galleryDLPathMu.Unlock()
 }
 
+// startGalleryDLUpdateChecker は初回更新確認後、定期的にgallery-dlの更新を確認する。
 func startGalleryDLUpdateChecker(ctx context.Context) {
 	updateGalleryDL(ctx)
 
@@ -126,6 +134,7 @@ func startGalleryDLUpdateChecker(ctx context.Context) {
 	}()
 }
 
+// updateGalleryDL はgallery-dlの組み込み更新処理を実行する。
 func updateGalleryDL(ctx context.Context) {
 	updateCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()

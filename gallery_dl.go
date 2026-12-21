@@ -12,11 +12,13 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// RequestForGalleryDL はgallery-dlダウンロードAPIのリクエストを保持する。
 type RequestForGalleryDL struct {
 	URL        string `json:"url" binding:"required"`
 	FileFormat string `json:"fileFormat"`
 }
 
+// downloadWithGalleryDL はgallery-dlのリクエストを検証し、非同期ダウンロードを開始する。
 func (app *application) downloadWithGalleryDL(c *gin.Context) {
 	var request RequestForGalleryDL
 	if err := c.ShouldBindJSON(&request); err != nil {
@@ -40,6 +42,7 @@ func (app *application) downloadWithGalleryDL(c *gin.Context) {
 	})
 }
 
+// runGalleryDL はgallery-dlでファイルを取得し、ダウンロードURLとタイトルを返す。
 func runGalleryDL(request *RequestForGalleryDL, taskID string) (string, string, error) {
 	files, err := downloadGalleryFiles(request, taskID)
 	if err != nil {
@@ -50,6 +53,7 @@ func runGalleryDL(request *RequestForGalleryDL, taskID string) (string, string, 
 	return buildDownloadURLForService(taskID, "gallery-dl"), strings.TrimSuffix(filename, filepath.Ext(filename)), nil
 }
 
+// downloadGalleryThumbnail はダウンロード画像を指定形式のサムネイルへ変換する。
 func downloadGalleryThumbnail(request *RequestForGalleryDL, taskID string) (string, string, error) {
 	files, err := downloadGalleryFiles(request, taskID)
 	if err != nil {
@@ -89,6 +93,7 @@ func downloadGalleryThumbnail(request *RequestForGalleryDL, taskID string) (stri
 	return buildDownloadURLForService(taskID, "gallery-dl"), title, nil
 }
 
+// downloadGalleryFiles は指定URLからファイル群をタスクディレクトリへダウンロードする。
 func downloadGalleryFiles(request *RequestForGalleryDL, taskID string) ([]string, error) {
 	taskDir := filepath.Join(download_dir, taskID)
 	if err := os.MkdirAll(taskDir, 0755); err != nil {
