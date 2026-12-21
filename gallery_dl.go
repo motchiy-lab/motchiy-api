@@ -32,19 +32,23 @@ func (app *application) downloadWithGalleryDL(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "video URL is required"})
 		return
 	}
+	if app.galleryDL == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "gallery-dl is not configured"})
+		return
+	}
 
 	extractThumbnail := app.config.isImageFormat(request.FileFormat)
 	app.startDownloadTask(c, request, request.FileFormat, func(taskID string) (string, string, error) {
 		if extractThumbnail {
-			return downloadGalleryThumbnail(&request, taskID)
+			return app.downloadGalleryThumbnail(&request, taskID)
 		}
-		return runGalleryDL(&request, taskID)
+		return app.runGalleryDL(&request, taskID)
 	})
 }
 
 // runGalleryDL はgallery-dlでファイルを取得し、ダウンロードURLとタイトルを返す。
-func runGalleryDL(request *RequestForGalleryDL, taskID string) (string, string, error) {
-	files, err := downloadGalleryFiles(request, taskID)
+func (app *application) runGalleryDL(request *RequestForGalleryDL, taskID string) (string, string, error) {
+	files, err := app.downloadGalleryFiles(request, taskID)
 	if err != nil {
 		return "", "", err
 	}
@@ -54,8 +58,8 @@ func runGalleryDL(request *RequestForGalleryDL, taskID string) (string, string, 
 }
 
 // downloadGalleryThumbnail はダウンロード画像を指定形式のサムネイルへ変換する。
-func downloadGalleryThumbnail(request *RequestForGalleryDL, taskID string) (string, string, error) {
-	files, err := downloadGalleryFiles(request, taskID)
+func (app *application) downloadGalleryThumbnail(request *RequestForGalleryDL, taskID string) (string, string, error) {
+	files, err := app.downloadGalleryFiles(request, taskID)
 	if err != nil {
 		return "", "", err
 	}
@@ -94,13 +98,13 @@ func downloadGalleryThumbnail(request *RequestForGalleryDL, taskID string) (stri
 }
 
 // downloadGalleryFiles は指定URLからファイル群をタスクディレクトリへダウンロードする。
-func downloadGalleryFiles(request *RequestForGalleryDL, taskID string) ([]string, error) {
+func (app *application) downloadGalleryFiles(request *RequestForGalleryDL, taskID string) ([]string, error) {
 	taskDir := filepath.Join(download_dir, taskID)
 	if err := os.MkdirAll(taskDir, 0755); err != nil {
 		return nil, err
 	}
 
-	output, err := executeGalleryDLCommand(context.Background(),
+	output, err := app.galleryDL.Execute(context.Background(),
 		"--directory", taskDir,
 		"--verbose",
 		request.URL,

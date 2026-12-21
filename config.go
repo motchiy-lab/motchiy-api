@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net"
 	"net/url"
 	"os"
@@ -21,6 +22,7 @@ type application struct {
 	config               Config
 	trustedProxyNetworks []*net.IPNet
 	downloadAudit        *downloadAuditLogger
+	galleryDL            galleryDLExecutor
 }
 
 // Config はサーバーのバインド先とダウンロード・レート制限・CORSの設定を保持する。
@@ -174,7 +176,7 @@ func loadEnv() error {
 	if err != nil {
 		return fmt.Errorf("オフラインモードの読み取りに失敗しました")
 	}
-	fmt.Println("オフラインモード：", offline_mode)
+	log.Println("オフラインモード：", offline_mode)
 
 	return nil
 }

@@ -68,18 +68,21 @@ func run() error {
 		return err
 	}
 
+	galleryDL := newGalleryDLManager(os.Getenv("GALLERY_DL_PATH"))
 	router, err := newRouter(&application{
 		config:        config,
 		downloadAudit: downloadAudit,
+		galleryDL:     galleryDL,
 	})
 	if err != nil {
 		return err
 	}
 
-	setupYtdlp()
-
 	if !offline_mode {
-		setupGalleryDL()
+		setupYtdlp()
+		if err := setupGalleryDL(galleryDL); err != nil {
+			return err
+		}
 	}
 
 	log.Printf("サーバーを起動します: %v", config.BindPort)
@@ -98,11 +101,11 @@ func setupYtdlp() error {
 }
 
 // Gallery-DL をアップデート
-func setupGalleryDL() error {
-	if err := ensureGalleryDL(context.Background()); err != nil {
+func setupGalleryDL(manager *galleryDLManager) error {
+	if err := manager.ensure(context.Background()); err != nil {
 		return fmt.Errorf("ensure gallery-dl is installed: %w", err)
 	}
-	startGalleryDLUpdateChecker(context.Background())
+	manager.startUpdateChecker(context.Background())
 	return nil
 }
 

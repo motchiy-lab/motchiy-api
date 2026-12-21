@@ -14,6 +14,47 @@ import (
 	"time"
 )
 
+type galleryDLExecutorFunc func(context.Context, ...string) ([]byte, error)
+
+func (execute galleryDLExecutorFunc) Execute(ctx context.Context, args ...string) ([]byte, error) {
+	return execute(ctx, args...)
+}
+
+func TestEnsureGalleryDLUsesConfiguredPath(t *testing.T) {
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatalf("get current executable: %v", err)
+	}
+	t.Setenv("GALLERY_DL_PATH", executable)
+	manager := newGalleryDLManager(os.Getenv("GALLERY_DL_PATH"))
+
+	if err := manager.ensure(context.Background()); err != nil {
+		t.Fatalf("manager.ensure: %v", err)
+	}
+
+	got, err := manager.resolvePath()
+	if err != nil {
+		t.Fatalf("manager.resolvePath: %v", err)
+	}
+	if got != executable {
+		t.Errorf("resolved path = %q, want %q", got, executable)
+	}
+}
+
+func TestGalleryDLManagerExecutesConfiguredPathWithoutSetup(t *testing.T) {
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatalf("get current executable: %v", err)
+	}
+	t.Setenv("GALLERY_DL_PATH", executable)
+	manager := newGalleryDLManager(os.Getenv("GALLERY_DL_PATH"))
+
+	_, err = manager.Execute(context.Background(), "-test.run=^$")
+	if err != nil {
+		t.Fatalf("manager.Execute: %v", err)
+	}
+}
+
 // TestGalleryDLRequestEndpoint はgallery-dlリクエストとタスク作成を検証する。
 func TestGalleryDLRequestEndpoint(t *testing.T) {
 	originalDownloadDir := download_dir
@@ -23,8 +64,7 @@ func TestGalleryDLRequestEndpoint(t *testing.T) {
 	})
 
 	argsReceived := make(chan []string, 1)
-	originalCommand := executeGalleryDLCommand
-	executeGalleryDLCommand = func(_ context.Context, args ...string) ([]byte, error) {
+	executor := galleryDLExecutorFunc(func(_ context.Context, args ...string) ([]byte, error) {
 		argsReceived <- append([]string(nil), args...)
 
 		destination := ""
@@ -41,15 +81,12 @@ func TestGalleryDLRequestEndpoint(t *testing.T) {
 			return nil, err
 		}
 		return nil, nil
-	}
-	t.Cleanup(func() {
-		executeGalleryDLCommand = originalCommand
 	})
 
 	router, err := newRouter(&application{config: Config{
 		TaskCleanupAfterSeconds: 30,
 		VideoFormats:            []string{"mp4"},
-	}})
+	}, galleryDL: executor})
 	if err != nil {
 		t.Fatalf("newRouter: %v", err)
 	}

@@ -21,29 +21,64 @@ type pythonCommand struct {
 	args       []string
 }
 
-// galleryDLPath と galleryDL実行関数はgallery-dlのローカルパスと実行方法を共有する。
-var (
-	galleryDLPathMu         sync.RWMutex
-	galleryDLPath           = strings.TrimSpace(os.Getenv("GALLERY_DL_PATH"))
-	executeGalleryDLCommand = func(ctx context.Context, args ...string) ([]byte, error) {
-		galleryDLPathMu.RLock()
-		executable := galleryDLPath
-		galleryDLPathMu.RUnlock()
-		return exec.CommandContext(ctx, executable, args...).CombinedOutput()
-	}
-)
-
-// ensureGalleryDL はgallery-dlが利用可能か確認し、必要ならインストールする。
-func ensureGalleryDL(ctx context.Context) error {
-	if executable, err := exec.LookPath("gallery-dl"); err == nil {
-		setGalleryDLPath(executable)
-		return nil
-	}
-	return installGalleryDL(ctx)
+type galleryDLExecutor interface {
+	Execute(ctx context.Context, args ...string) ([]byte, error)
 }
 
-// installGalleryDL はPythonのpip経由でgallery-dlをインストールまたは更新する。
-func installGalleryDL(ctx context.Context) error {
+type galleryDLManager struct {
+	configuredPath string
+	mu             sync.RWMutex
+	executable     string
+}
+
+func newGalleryDLManager(configuredPath string) *galleryDLManager {
+	return &galleryDLManager{configuredPath: strings.TrimSpace(configuredPath)}
+}
+
+func (manager *galleryDLManager) Execute(ctx context.Context, args ...string) ([]byte, error) {
+	executable, err := manager.resolvePath()
+	if err != nil {
+		return nil, err
+	}
+	return exec.CommandContext(ctx, executable, args...).CombinedOutput()
+}
+
+func (manager *galleryDLManager) resolvePath() (string, error) {
+	if manager.configuredPath != "" {
+		executable, err := exec.LookPath(manager.configuredPath)
+		if err != nil {
+			return "", fmt.Errorf("locate gallery-dl specified by GALLERY_DL_PATH %q: %w", manager.configuredPath, err)
+		}
+		manager.setExecutable(executable)
+		return executable, nil
+	}
+
+	manager.mu.RLock()
+	executable := manager.executable
+	manager.mu.RUnlock()
+	if executable != "" {
+		return executable, nil
+	}
+
+	executable, err := exec.LookPath("gallery-dl")
+	if err != nil {
+		return "", fmt.Errorf("locate gallery-dl in PATH: %w", err)
+	}
+	manager.setExecutable(executable)
+	return executable, nil
+}
+
+func (manager *galleryDLManager) ensure(ctx context.Context) error {
+	if _, err := manager.resolvePath(); err == nil {
+		return nil
+	} else if manager.configuredPath != "" {
+		return err
+	}
+	return manager.install(ctx)
+}
+
+// install はPythonのpip経由でgallery-dlをインストールまたは更新する。
+func (manager *galleryDLManager) install(ctx context.Context) error {
 	python, err := findPythonCommand()
 	if err != nil {
 		return err
@@ -59,7 +94,7 @@ func installGalleryDL(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	setGalleryDLPath(executable)
+	manager.setExecutable(executable)
 	return nil
 }
 
@@ -106,15 +141,15 @@ func locateInstalledGalleryDL(ctx context.Context, python pythonCommand) (string
 }
 
 // setGalleryDLPath はgallery-dlの実行パスを並行アクセス安全に更新する。
-func setGalleryDLPath(executable string) {
-	galleryDLPathMu.Lock()
-	galleryDLPath = executable
-	galleryDLPathMu.Unlock()
+func (manager *galleryDLManager) setExecutable(executable string) {
+	manager.mu.Lock()
+	manager.executable = executable
+	manager.mu.Unlock()
 }
 
-// startGalleryDLUpdateChecker は初回更新確認後、定期的にgallery-dlの更新を確認する。
-func startGalleryDLUpdateChecker(ctx context.Context) {
-	updateGalleryDL(ctx)
+// startUpdateChecker は初回更新確認後、定期的にgallery-dlの更新を確認する。
+func (manager *galleryDLManager) startUpdateChecker(ctx context.Context) {
+	manager.update(ctx)
 
 	go func() {
 		ticker := time.NewTicker(galleryDLUpdateInterval)
@@ -125,18 +160,18 @@ func startGalleryDLUpdateChecker(ctx context.Context) {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				updateGalleryDL(ctx)
+				manager.update(ctx)
 			}
 		}
 	}()
 }
 
-// updateGalleryDL はgallery-dlの組み込み更新処理を実行する。
-func updateGalleryDL(ctx context.Context) {
+// update はgallery-dlの組み込み更新処理を実行する。
+func (manager *galleryDLManager) update(ctx context.Context) {
 	updateCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 
-	output, err := executeGalleryDLCommand(updateCtx, "--update")
+	output, err := manager.Execute(updateCtx, "--update")
 	if err != nil {
 		log.Printf("gallery-dl update failed: %v: %s", err, strings.TrimSpace(string(output)))
 		return
